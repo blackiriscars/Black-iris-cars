@@ -22,7 +22,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
 
-                <link rel="stylesheet" href="./admin-tools.css?v=3">
+                <link rel="stylesheet" href="./admin-tools.css?v=4">
       
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
@@ -423,10 +423,9 @@
                     <i class="fas fa-arrow-left"></i> Back to Dashboard
                 </button>
                 <h2 class="text-2xl font-bold text-gray-800">Task Manager</h2>
-                <div id="service-notification-center" class="hidden bg-red-50 border border-red-200 rounded-xl p-4 mb-4 shadow-sm">
-                    <h3 class="text-sm font-bold text-red-800 mb-2 flex items-center gap-2"><i class="fas fa-exclamation-triangle text-red-600"></i> Due Soon (48h)</h3>
-                    <ul id="service-notification-list" class="space-y-1 text-sm text-red-700 font-medium"></ul>
-                </div>
+                <button id="service-notification-center" type="button" data-do="go" data-id="alerts" class="irisBtn notice" hidden>
+                    <i class="far fa-bell"></i> <span id="service-notification-label"></span> <i class="fas fa-chevron-right"></i>
+                </button>
                 <form id="serviceForm" class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 mb-6">
                     <input type="hidden" id="editingServiceId">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
@@ -472,7 +471,8 @@
                             <label class="block text-xs font-bold text-red-600 mb-1 uppercase tracking-wide">Due Date</label>
                             <input type="datetime-local" id="serviceDate" class="w-full h-12 px-4 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 outline-none text-gray-700 font-medium" required>
                         </div>
-                        <div class="md:col-span-1">
+                        <div class="md:col-span-1 taskActions">
+                            <button type="button" id="cancelTaskEdit" class="irisBtn" hidden>Cancel</button>
                             <button type="submit" id="serviceSubmitBtn" class="w-full h-12 bg-gray-800 text-white font-bold rounded-lg hover:bg-gray-900 transition shadow-md flex items-center justify-center gap-2"><i class="fas fa-plus-circle"></i> Create Task</button>
                         </div>
                     </div>
@@ -848,7 +848,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, collection, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        import {install,styleReport} from './admin-tools.js?v=3'
+        import {install,styleReport} from './admin-tools.js?v=4'
 
         const firebaseConfig = {
           apiKey: "AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs",
@@ -1154,38 +1154,15 @@
         function updateGlobalNotifications() {
             const now = new Date();
             const todayStr = iris.now().slice(0,10);
-            const bookingAlerts = [];
-            const serviceAlerts = [];
-
-            // 1. Check Bookings
-            allBookings.forEach(b => {
-                if(iris.returned(b)) return;
-                const startStr = b.start.split('T')[0];
-                const endStr = b.end.split('T')[0];
-                
-                if(startStr === todayStr && new Date(b.start) > now) {
-                    bookingAlerts.push(`${b.carName} Going Out Today at ${b.start.split('T')[1].slice(0,5)}`);
-                } else if (endStr === todayStr) {
-                    bookingAlerts.push(`${b.carName} Due Back Today at ${b.end.split('T')[1].slice(0,5)}`);
-                }
-            });
-
-            // 2. Check Services
-            const twoDaysInMs = 2 * 24 * 60 * 60 * 1000;
-            allServices.forEach(s => {
-                if(s.status === 'done') return; // Skip done services
-                const due = new Date(s.dueDate);
-                const diff = due - now;
-                if (diff > 0 && diff <= twoDaysInMs) {
-                    serviceAlerts.push(`${s.description} due on ${due.toLocaleDateString()}`);
-                }
-            });
-
-            // 3. Update Sidebar Badges
-            updateBadge('badge-bookings', bookingAlerts.length);
-            updateBadge('badge-service', serviceAlerts.length);
-
-            updatePageNotification('service-notification-center', 'service-notification-list', serviceAlerts);
+            const bookingCount=allBookings.filter(b=>!iris.returned(b)&&
+                ((b.start.startsWith(todayStr)&&new Date(b.start)>now)||b.end.startsWith(todayStr))).length;
+            const reminders=iris.remindersDue(allServices);
+            updateBadge('badge-bookings',bookingCount);
+            updateBadge('badge-service',reminders.length);
+            const summary=document.getElementById('service-notification-center');
+            summary.hidden=!reminders.length;
+            document.getElementById('service-notification-label').textContent=
+                'View '+reminders.length+' reminder'+(reminders.length===1?'':'s');
         }
 
         function updateBadge(id, count) {
@@ -1198,19 +1175,6 @@
             }
         }
 
-        function updatePageNotification(boxId, listId, alerts) {
-            const box = document.getElementById(boxId);
-            const list = document.getElementById(listId);
-            if(!box || !list) return;
-
-            if(alerts.length > 0) {
-                box.classList.remove('hidden');
-                list.innerHTML = alerts.map(m => `<li>• ${iris.esc(m)}</li>`).join('');
-            } else {
-                box.classList.add('hidden');
-            }
-        }
-        
         // --- EXPENSES LOGIC ---
         document.getElementById('expenseForm').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -1340,10 +1304,12 @@
             const editId = document.getElementById('editingServiceId').value;
             const btn = document.getElementById('serviceSubmitBtn');
 
-            btn.innerText = 'Saving...';
-
+            if(btn.disabled)return;
             const vehicle=document.getElementById('irisTask').value,until=document.getElementById('irisUntil').value;
-            if(until&&(!vehicle||until<=dueDate)){btn.innerText='Save';return alert('Select a vehicle and a later maintenance end.')}
+            if(until&&(!vehicle||until<=dueDate))return alert('Select a vehicle and a later maintenance end.');
+            btn.disabled=true;
+            document.getElementById('cancelTaskEdit').disabled=true;
+            btn.innerText='Saving…';
             
             try {
                 const data = {
@@ -1364,15 +1330,26 @@
                     resetServiceForm();
                 }
             } catch(e) { alert("Error: " + e.message); }
-            finally { btn.innerHTML = '<i class="fas fa-plus-circle"></i> Create Task'; }
+            finally {
+                btn.disabled=false;
+                document.getElementById('cancelTaskEdit').disabled=false;
+                showTaskActions();
+            }
         });
+        function showTaskActions(){
+            const editing=!!document.getElementById('editingServiceId').value;
+            document.getElementById('cancelTaskEdit').hidden=!editing;
+            document.getElementById('serviceSubmitBtn').innerHTML=editing
+                ? '<i class="fas fa-save"></i> Update Task'
+                : '<i class="fas fa-plus-circle"></i> Create Task';
+        }
+        document.getElementById('cancelTaskEdit').addEventListener('click',resetServiceForm);
 
         window.editService = function(id) {
             const task = allServices.find(s => s.id === id);
-            if(!task) return;
-
-
-            document.getElementById('irisTask').value=task.vehicle||'';document.getElementById('irisUntil').value=task.until||''
+            if(!task||document.getElementById('serviceSubmitBtn').disabled) return;
+            iris.selectVehicle('irisTask',task.vehicle||'',true);
+            document.getElementById('irisUntil').value=task.until||'';
             document.getElementById('editingServiceId').value = task.id;
             document.getElementById('serviceDesc').value = task.description;
             document.getElementById('serviceDate').value = task.dueDate;
@@ -1383,14 +1360,15 @@
 
             toggleRepeatLimit();
 
-            document.getElementById('serviceSubmitBtn').innerHTML = '<i class="fas fa-save"></i> Update Task';
+            showTaskActions();
             document.querySelector("main>.custom-scroll").scrollTo({top:0,behavior:"smooth"});
         }
 
         function resetServiceForm() {
             document.getElementById('serviceForm').reset();
             document.getElementById('editingServiceId').value = '';
-            document.getElementById('serviceSubmitBtn').innerHTML = '<i class="fas fa-plus-circle"></i> Create Task';
+            iris.selectVehicle('irisTask');
+            showTaskActions();
             toggleRepeatLimit();
         }
 
@@ -1645,21 +1623,7 @@
                 const endD = new Date(item.end);
                 const monthName = engMonthsFull[startD.getMonth()];
                 
-                let marque = '';
-
-
-                let matricule = '';
-                if(iris.identify(item)){marque=iris.model(iris.identify(item)); matricule=iris.plate(iris.identify(item))} else if(item.carName) {
-                    const parts = item.carName.split(' ');
-                    if(parts.length > 1) {
-                        marque = parts[0];
-                        matricule = parts.slice(1).join(' ');
-                    } else {
-                        matricule = item.carName;
-                    }
-                }
-
-
+                const [marque, matricule] = iris.vehicleParts(item);
 
                 const departStr = startD.toLocaleDateString('en-GB');
                 const retourStr = endD.toLocaleDateString('en-GB');
@@ -1685,8 +1649,8 @@
                     monthName,
                     item.contractNumber || '',
                     item.clientName || '',
-                    marque.toUpperCase(),
-                    matricule.toUpperCase(),
+                    marque,
+                    matricule,
                     item.fullDays || 0,
                     departStr,
                     retourStr,

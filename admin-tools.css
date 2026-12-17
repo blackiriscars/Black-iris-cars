@@ -1394,3 +1394,310 @@ body main > header {
     padding-inline: 9px;
   }
 }
+/* Free cars and precise times share the same planning calendar. */
+.planModes {
+  margin-bottom: 14px;
+}
+.freeGroup {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #c9e6df;
+  border-radius: 15px;
+  background: #edf8f5;
+  color: #075e56;
+}
+.freeGroup h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.freeGroup h3 > span {
+  min-width: 24px;
+  border-radius: 10px;
+  text-align: center;
+  background: #d1efe7;
+  font-size: 13px;
+  padding: 2px 7px;
+}
+.freeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 7px;
+  margin-top: 11px;
+}
+.irisBtn.freeCar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px;
+  gap: 6px;
+  border-color: #c9e5dd;
+  text-align: left;
+  min-height: 45px;
+}
+.freeCar .plateLabel b {
+  font-size: 14px;
+  font-weight: 640;
+  letter-spacing: -0.015em;
+}
+.freeCar i {
+  margin: 0;
+  color: var(--teal);
+  font-size: 12px;
+}
+.freeGroup.uncertain {
+  background: #fff9f0;
+  color: #82421c;
+  border-color: #f0ddc4;
+}
+.uncertain h3 > i {
+  display: none;
+}
+.uncertain h3 > span {
+  background: #f9eacb;
+}
+.rangeForm {
+  padding: 15px;
+}
+.rangeForm fieldset {
+  min-width: 0;
+}
+.rangeForm fieldset + fieldset {
+  margin-top: 12px;
+}
+.rangeForm legend {
+  font-size: 14px;
+  font-weight: 650;
+}
+.rangeFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 8px;
+}
+#view-tools .rangeFields input {
+  padding-inline: 10px;
+}
+.rangeError {
+  font-size: 14px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  color: #993524;
+  background: #fff1eb;
+}
+#availabilityResults .freeGrid {
+  grid-template-columns: 1fr;
+}
+#availabilityResults .freeCar {
+  padding: 12px;
+  min-height: 50px;
+}
+#availabilityResults .freeCar .plateLabel b {
+  font-size: 15px;
+  letter-spacing: normal;
+}
+.freeCar .reserve {
+  white-space: nowrap;
+  color: var(--teal);
+  font-size: 14px;
+  font-weight: 650;
+}
+.busyList .blockedCar {
+  border: 0;
+  border-top: 1px solid var(--stroke);
+  padding: 13px 0;
+  display: flex;
+  border-radius: 0;
+  box-shadow: none;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  width: 100%;
+}
+.blockedCar .planText {
+  padding: 0;
+  border: 0;
+}
+.blockedCar i {
+  color: var(--slate);
+  font-size: 12px;
+}
+@media (max-width: 550px) {
+  .freeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .freeCar .plateLabel b {
+    font-size: 13px;
+  }
+  .irisBtn.freeCar {
+    padding: 8px;
+    gap: 3px;
+  }
+  .freeGroup {
+    padding: 11px;
+  }
+}
+@media (max-width: 385px) {
+  .planModes .irisBtn {
+    font-size: 13px;
+  }
+  .freeCar .plateLabel b {
+    font-size: 12px;
+  }
+  .rangeForm {
+    padding: 11px;
+  }
+  #view-tools .rangeFields input {
+    padding-inline: 7px;
+  }
+  .rangeFields {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 355px) {
+  .freeGrid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (min-width: 670px) {
+  #availabilityResults .freeGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+/* Changes to a vehicle never touch the public catalogue. */
+.carList #garageList > div {
+  padding: 7px 0;
+}
+#garageList .removeCar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 44px;
+  min-height: 44px;
+  flex: none;
+  margin-left: auto;
+  border-radius: 10px;
+}
+#garageList .removeCar i {
+  color: #a44238;
+  font-size: 16px;
+}
+#garageList .removeCar:hover {
+  background: #fff1ee;
+}
+.taskActions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+#cancelTaskEdit {
+  min-width: 95px;
+}
+#serviceSubmitBtn {
+  min-width: 0;
+  flex: 1;
+}
+#service-notification-center {
+  color: var(--teal);
+  background: #edf8f5;
+  border-color: #c9e6df;
+}
+/* Times stay in a single column. Text labels also communicate urgency. */
+.reminderHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.reminderHeading p {
+  color: var(--slate);
+  font-size: 14px;
+}
+.reminderList {
+  display: grid;
+  gap: 10px;
+}
+.irisBtn.reminder {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 74px minmax(0, 1fr) 14px;
+  gap: 14px;
+  text-align: left;
+  align-items: center;
+  padding: 15px 14px 15px 10px;
+  border-radius: 14px;
+}
+.reminder.urgent {
+  --signal: #ad3127;
+  --wash: #ffedea;
+}
+.reminder.soon {
+  --signal: #89420f;
+  --wash: #ffefd5;
+}
+.reminder.later {
+  --signal: #0c6963;
+  --wash: #def3ee;
+}
+.dueClock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.dueClock b {
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+.dueClock small,
+.reminderText > span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--slate);
+}
+.reminderText {
+  border-left: 1px solid var(--stroke);
+  padding-left: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.reminderText b {
+  font-size: 16px;
+  line-height: 1.35;
+  max-width: 100%;
+}
+.reminderText small {
+  background: var(--wash);
+  color: var(--signal);
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-weight: 680;
+  font-size: 12px;
+}
+.reminder.urgent .dueClock b {
+  color: var(--signal);
+}
+.reminder > i {
+  font-size: 12px;
+  color: #8397a4;
+}
+@media (max-width: 385px) {
+  .irisBtn.reminder {
+    grid-template-columns: 66px minmax(0, 1fr) 10px;
+    gap: 9px;
+  }
+  .reminderText {
+    padding-left: 11px;
+  }
+  .dueClock b {
+    font-size: 19px;
+  }
+}
