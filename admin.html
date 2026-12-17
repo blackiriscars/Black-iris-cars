@@ -5,12 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Black Iris • Admin</title>
     <meta name="theme-color" content="#14283e">
+    <script>
+        // The initial registration numbers arrive in a URL fragment, never
+        // in a request to the public site. Remove it before loading libraries.
+        function captureFleet(){
+            if(!location.hash.startsWith("#fleet="))return;
+            window.initialFleet=new URLSearchParams(location.hash.slice(1)).get("fleet");
+            history.replaceState(null,"",location.pathname+location.search);
+            window.iris?.registerFleet();
+        }
+        captureFleet();
+        window.addEventListener("hashchange",captureFleet);
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
 
-                <link rel="stylesheet" href="./admin-tools.css?v=2">
+                <link rel="stylesheet" href="./admin-tools.css?v=3">
       
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
@@ -178,7 +190,6 @@
                 <li><button type="button" onclick="switchTab('dashboard')" class="nav-item active" id="nav-dashboard"><i class="fas fa-home"></i><span>Today</span></button></li>
                 <li><button type="button" onclick="switchTab('bookings')" class="nav-item" id="nav-bookings"><i class="fas fa-book"></i><span>Bookings</span><span id="badge-bookings" class="hidden badge"></span></button></li>
                 <li><button type="button" data-do="go" data-id="plan" class="nav-item" id="nav-plan"><i class="fas fa-calendar-alt"></i><span>Planning</span></button></li>
-                <li><button type="button" data-do="go" data-id="available" class="nav-item" id="nav-available"><i class="fas fa-calendar-check"></i><span>Availability</span></button></li>
                 <li><button type="button" onclick="switchTab('finance')" class="nav-item" id="nav-finance"><i class="fas fa-wallet"></i><span>Finance & Reports</span></button></li>
 
                 <li class="navGroup">Fleet</li>
@@ -193,8 +204,6 @@
                 <li><button type="button" onclick="switchTab('add-car', true)" class="nav-item" id="nav-add-car"><i class="fas fa-plus"></i><span>Add a listing</span></button></li>
 
                 <li><a class="nav-item" href="./index.html"><i class="fas fa-globe"></i> Website</a></li>
-                <li class="navGroup">Private fields</li>
-                <li><button class="nav-item" data-do="forget"><i class="fas fa-lock"></i>Forget device</button></li>
             </ul>
         </nav>
         <div class="p-4 pb-8 md:pb-4 border-t border-indigo-800 bg-indigo-950 shrink-0">
@@ -376,7 +385,7 @@
 <label>Telephone<input id="irisPhone" type="tel"></label>
 <label>Private notes<textarea id="irisNotes"></textarea></label></div>
 <label><input type="checkbox" id="irisRefund"> Deposit refunded</label>
-<p id="privateHint" class="quiet">Unlock phone and notes in My vehicles.</p><strong id="irisBalance"></strong></div>
+<strong id="irisBalance"></strong></div>
 
                         <div class="md:col-span-3 min-w-0 mt-4 flex gap-2">
                             <button type="button" onclick="resetMemoForm()" id="cancelMemoEdit" class="w-1/3 h-12 bg-gray-200 text-gray-600 font-bold rounded-lg hover:bg-gray-300 transition text-sm">Cancel</button>
@@ -769,6 +778,7 @@
             const titleEl = document.getElementById('desktopTitle');
             if(titleEl) titleEl.innerText = titles[tabName] || 'Admin Panel';
 
+            if(tabName === 'bookings') window.iris?.refreshTime();
             if(tabName === 'finance') {
                 if(!document.getElementById('finStartDate').value) {
                     document.getElementById('financePeriod').value = 'thisMonth';
@@ -838,7 +848,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, collection, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        import {install,styleReport} from './admin-tools.js?v=2'
+        import {install,styleReport} from './admin-tools.js?v=3'
 
         const firebaseConfig = {
           apiKey: "AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs",
@@ -868,7 +878,8 @@
         let allExpenses = [];
         let allTransfers = [];
 
-        const iris=window.iris=install(db,()=>({bookings:allBookings,tasks:allServices,expenses:allExpenses}),renderBookings)
+        const iris=window.iris=install(db,()=>({bookings:allBookings,tasks:allServices,expenses:allExpenses}),
+            renderBookings,()=>{renderServices();renderExpenses()}, updateGlobalNotifications)
         
         onAuthStateChanged(auth, (user) => {
             const loginScreen = document.getElementById('login-screen');
@@ -1120,7 +1131,7 @@
                 allExpenses = [];
                 snapshot.forEach(doc => allExpenses.push({id: doc.id, ...doc.data()}));
 
-                iris.update().catch(e=>alert(e.message))
+                iris.update("expenses").catch(e=>alert(e.message))
                 renderExpenses();
                 if(!document.getElementById('view-finance').classList.contains('hidden')) {
                     renderFinanceDashboard();
@@ -1148,7 +1159,7 @@
 
             // 1. Check Bookings
             allBookings.forEach(b => {
-                if(b.returned) return;
+                if(iris.returned(b)) return;
                 const startStr = b.start.split('T')[0];
                 const endStr = b.end.split('T')[0];
                 
@@ -1990,7 +2001,7 @@
             const now=new Date();
             const active=[],upcoming=[],past=[];
             for(const b of filtered){
-                if (b.returned||new Date(b.end)<now)past.push(b);
+                if (iris.returned(b))past.push(b);
                 else if (new Date(b.start)>now)upcoming.push(b);
                 else active.push(b);
             }
@@ -2090,13 +2101,21 @@
             button.type="button";
             button.className="reservation";
             button.onclick=()=>openBookingModal(item.id);
-            const fmt=s=>new Date(s).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
             const balance=iris.due(item);
-            const overdue=!item.returned&&new Date(item.end)<new Date();
-            button.innerHTML=iris.bookingLabel(item)+
-                '<span class="amount '+(balance?'unpaid':'paid')+'">'+(balance?iris.money(balance)+' due':'Paid')+'</span>'+
-                '<span class="clientLine">'+iris.esc([item.clientName,item.contractNumber?'#'+item.contractNumber:'',item.location].filter(Boolean).join(" · "))+'</span>'+
-                '<span class="dates">'+fmt(item.start)+' → '+fmt(item.end)+(overdue?' · Overdue':'')+'</span>';
+            const datePart=(title,s)=>{
+                const d=new Date(s);
+                const day=d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:d.getFullYear()===new Date().getFullYear()?undefined:"numeric"});
+                const time=d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
+                return '<span><small>'+title+'</small>'+day+' · <b>'+time+'</b></span>';
+            };
+            const details=[item.contractNumber?"#"+item.contractNumber:"",item.location].filter(Boolean).join(" · ");
+            const early=item.returned&&item.actualEnd&&item.actualEnd<item.end;
+            button.innerHTML='<span class="clientLine">'+iris.esc(item.clientName||"Unnamed customer")+'</span>'+
+                '<span class="amount '+(balance?'unpaid':'paid')+'">'+(balance?iris.money(balance)+' due':'<i class="fas fa-check"></i> Paid')+'</span>'+
+                '<span class="reservationCar"><i class="fas fa-car"></i>'+iris.rentalLabel(item)+'</span>'+
+                (details?'<span class="reservationInfo">'+iris.esc(details)+'</span>':'')+
+                '<span class="routeDates">'+datePart("Pickup",item.start)+'<i class="fas fa-arrow-right"></i>'+
+                datePart(iris.returned(item)?"Returned":"Return",early?item.actualEnd:item.end)+'</span>';
             return button;
         }
 

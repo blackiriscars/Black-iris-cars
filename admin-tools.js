@@ -55,7 +55,26 @@ const models = [
   "Peugeot 208 · Black",
   "Hyundai i20 · White",
 ];
-const cars = models.map((_, i) => "iris" + i);
+// Keep the existing iris0…iris10 IDs and the original model names for
+// historical matches and finance exports. Operational labels are shorter.
+const shortNames = [
+  "sandero",
+  "logan",
+  "logan",
+  "logan",
+  "clio",
+  "clio",
+  "clio",
+  "clio",
+  "P208",
+  "P208",
+  "i20",
+];
+const originalIds = models.map((_, i) => "iris" + i);
+let cars = [...originalIds],
+  additions = new Map();
+const returned = (b) => !!b.returned || ms(b.end) <= Date.now();
+const endOf = (b) => (b.actualEnd && b.actualEnd < b.end ? b.actualEnd : b.end);
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 function base64(a) {
   let s = "";
@@ -76,7 +95,7 @@ async function unlock(text) {
     (await hash(text.trim())) !==
     "07b1cae81115b23ccce693c266ad50fdfeef4b72ca66986a4b9b9477b965e09a"
   )
-    throw Error("Choose the original Iris-private.json.");
+    throw Error("Unrecognized saved settings.");
   const setup = JSON.parse(text);
   key = await crypto.subtle.importKey(
     "raw",
@@ -88,7 +107,7 @@ async function unlock(text) {
   plates = setup.plates;
 }
 function requireKey() {
-  if (!key) throw Error("Load Iris-private.json in My vehicles first.");
+  if (!key) throw Error("Private notes are locked on this device.");
 }
 async function seal(data) {
   requireKey();
@@ -112,8 +131,39 @@ async function unseal(text) {
     ),
   );
 }
-const model = (id) => models[cars.indexOf(id)] || "";
-const plate = (id) => plates[cars.indexOf(id)] || "";
+const model = (id) =>
+  additions.get(id)?.label || models[originalIds.indexOf(id)] || "";
+const plate = (id) =>
+  additions.get(id)?.plate || plates[originalIds.indexOf(id)] || "";
+const carLabel = (id) =>
+  additions.get(id)?.label || shortNames[originalIds.indexOf(id)] || "";
+const name = (id) =>
+  plate(id) ? [carLabel(id), plate(id)].join(" ") : model(id);
+
+const vehicleLabel = (id, fallback = "") =>
+  '<span class="plateLabel"><b>' +
+  esc(name(id) || fallback || "Unassigned") +
+  "</b></span>";
+const numbers = (value) => String(value || "").match(/\d{5}/g) || [];
+const serial = (p) => p.split("-")[0];
+const normalizePlate = (text) =>
+  String(text || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[ _–—-]+/g, "-")
+    .replace(/^(\d+)([A-Z])(\d+)$/, "$1-$2-$3");
+const compact = (text) => normalizePlate(text).replaceAll("-", "");
+// The owner's initial link supplies only plate numbers. Validate their order
+// before using them with the existing vehicle IDs. No customer data or keys.
+async function validOriginal(codes) {
+  return (
+    Array.isArray(codes) &&
+    codes.length === originalIds.length &&
+    codes.every((c) => typeof c === "string" && /^\d{5}$/.test(c)) &&
+    (await hash(codes.join(","))) ===
+      "7a9787b691fd37e358683b2df431a4e5e01b36242cdc22c47e2fa8dc04c6d3b6"
+  );
+}
 
 // Verify the entire roster before assigning model slots. Never guess a model
 // from a partial set, or publish a list of individual plates.
@@ -123,19 +173,20 @@ const modelOrder = [9, 4, 2, 3, 6, 5, 7, 8, 0, 1, 10];
 async function recognizeRoster(bookings) {
   if (plates.length) return;
   const frequency = new Map();
-  for (const { carName } of bookings) {
-    const codes = String(carName || "").match(/\d{5}/g) || [];
-    for (const code of codes)
+  for (const b of bookings)
+    for (const code of numbers(b.carName))
       frequency.set(code, (frequency.get(code) || 0) + 1);
-  }
   const sorted = [...frequency.keys()].sort(
     (a, b) => frequency.get(b) - frequency.get(a),
   );
-  if (sorted.length < cars.length) return;
-  const main = sorted.slice(0, cars.length);
+  if (sorted.length < originalIds.length) return;
+  const main = sorted.slice(0, originalIds.length);
   const candidates = [main];
   // A typo or a former vehicle can displace a low-frequency plate.
-  for (const spare of sorted.slice(cars.length, cars.length + 10)) {
+  for (const spare of sorted.slice(
+    originalIds.length,
+    originalIds.length + 10,
+  )) {
     for (const i of main.keys())
       candidates.push(main.map((n, j) => (i === j ? spare : n)));
   }
@@ -147,8 +198,8 @@ async function recognizeRoster(bookings) {
     }
   }
 }
-const name = (id) => [plate(id), model(id)].filter(Boolean).join(" · ");
-const vehicleLabel = (id, fallback = "") =>
+// Finance keeps its existing plate-first layout and full model description.
+const financeLabel = (id, fallback = "") =>
   plate(id)
     ? '<span class="plateLabel"><b>' +
       esc(plate(id)) +
@@ -162,13 +213,19 @@ function identify(b) {
   const text = String(b.carName || "")
     .trim()
     .toLowerCase();
-  const hits = cars.filter(
-    (id) => plate(id) && text.includes(plate(id).slice(0, 5)),
-  );
+  const hits = cars.filter((id) => {
+    const p = plate(id);
+    if (!p) return false;
+    const code = serial(p);
+    return /^\d{5}$/.test(code)
+      ? text.includes(code)
+      : compact(text).includes(compact(p));
+  });
   if (hits.length === 1) return hits[0];
-  if (hits.length > 1) return "";
   if (cars.includes(b.vehicle)) return b.vehicle;
-  return cars.find((id) => model(id).toLowerCase() === text) || "";
+  if (hits.length > 1) return "";
+  const matches = cars.filter((id) => model(id).toLowerCase() === text);
+  return matches.length === 1 ? matches[0] : "";
 }
 const linked = (record, text) =>
   identify({ vehicle: record.vehicle, carName: record.carName || text });
@@ -179,6 +236,7 @@ function matchesBooking(b, query) {
     b.contractNumber,
     b.carName,
     name(id),
+    model(id),
     b.agent,
     b.location,
     b.depositMethod,
@@ -208,34 +266,34 @@ const options = (blank = "Choose vehicle") =>
   blank +
   "</option>" +
   cars
-    .map((id) => '<option value="' + id + '">' + name(id) + "</option>")
+    .map(
+      (id) => '<option value="' + esc(id) + '">' + esc(name(id)) + "</option>",
+    )
     .join("");
 const labels = {
   plan: "Planning",
-  available: "Availability",
   garage: "My vehicles",
   compare: "Compare vehicles",
   alerts: "Notifications",
 };
-export function install(db, state, refresh) {
-  const profiles = "iris_profiles";
+export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
   let dayOffset = 0,
-    fleet = {},
     privateInfo = {},
     current = "",
-    selected = "",
     period = "all",
     anchor = today(),
-    singleDay = window.matchMedia("(max-width: 767px)").matches,
-    from = now(),
-    to = shift(today(), 1) + now().slice(10),
+    planCar = "",
     metric = "Revenue",
     lastEdit = "",
     editingVersion = "",
-    ready = false;
-  const off = (id) => fleet[id]?.inactive;
+    ready = false,
+    vehicles,
+    unsubscribe,
+    vehicleIssue = "",
+    generation = 0;
   const info = (b) => privateInfo[b.privateBox] || {};
-  const bookingLabel = (b) => vehicleLabel(identify(b), b.carName);
+  const bookingLabel = (b) => financeLabel(identify(b), b.carName);
+  const rentalLabel = (b) => vehicleLabel(identify(b), b.carName);
   const source = () => state().bookings;
   const tasks = () => state().tasks;
   const buttons = (action, title, id = "", cls = "") =>
@@ -260,17 +318,10 @@ export function install(db, state, refresh) {
     "</button>";
   const panel = (title, body) =>
     '<section class="irisPanel"><h3>' + title + "</h3>" + body + "</section>";
-  const grid = (body) => '<div class="irisGrid">' + body + "</div>";
-  const empty = '<p class="quiet">Nothing scheduled</p>';
-
-  const setup = () =>
-    key
-      ? ""
-      : '<details class="setup"><summary>' +
-        (plates.length ? "Unlock private fields" : "Connect your plates") +
-        '</summary><p>Choose Iris-private.json on this device to load your plates and private fields.</p><input type="file" class="irisKey" accept=".json"></details>';
+  const empty = '<p class="quiet">No reminders</p>';
   const loaded = new Set();
-  const synced = () => loaded.size === 3;
+  const synced = () =>
+    ["vehicles", "tasks", "bookings"].every((section) => loaded.has(section));
   const ops = $("irisOps"),
     root = $("view-tools");
   function selectors() {
@@ -288,7 +339,7 @@ export function install(db, state, refresh) {
   }
   selectors();
   $("irisCar").onchange = () => {
-    $("memoCar").value = model(val("irisCar"));
+    $("memoCar").value = name(val("irisCar"));
   };
   $("irisFilter").onchange =
     $("irisPaid").onchange =
@@ -336,10 +387,11 @@ export function install(db, state, refresh) {
     setTimeout(quote);
   });
   function go(page) {
-    root.classList.remove("expanded");
-
     current = page;
-    selected = "";
+    if (page === "plan") {
+      anchor = today();
+      planCar = "";
+    }
 
     switchTab(labels[page] ? "tools" : page);
     if (labels[page]) {
@@ -364,7 +416,7 @@ export function install(db, state, refresh) {
     resetMemoForm();
     go("bookings");
     $("irisCar").value = id;
-    $("memoCar").value = model(id);
+    $("memoCar").value = name(id);
     $("memoStart").value = a;
     $("memoEnd").value = b;
     quote();
@@ -373,60 +425,34 @@ export function install(db, state, refresh) {
     $("bookingTitle").textContent = lastEdit ? "Edit booking" : "New booking";
     root.parentElement.scrollTop = 0;
   }
-  function blocks(id, skip) {
-    const list = source()
-      .filter((b) => identify(b) === id && b.id !== skip && !b.returned)
-      .map((b) => ({
-        ...b,
-        end: b.end < now() ? "9999-12-31T23:59" : b.end,
-        original: b.end,
-      }));
-    for (const t of tasks())
-      if (linked(t, t.description) === id && t.until && t.status !== "done")
-        list.push({ start: t.dueDate, end: t.until, task: t });
-    return list.sort((a, b) => a.start.localeCompare(b.start));
-  }
   function conflicts(id, a, b, skip) {
-    return blocks(id, skip).filter((x) => overlaps(a, b, x.start, x.end));
+    return (
+      source().some(
+        (x) =>
+          x.id !== skip &&
+          !returned(x) &&
+          identify(x) === id &&
+          overlaps(a, b, x.start, x.end),
+      ) ||
+      tasks().some(
+        (t) =>
+          t.status !== "done" &&
+          t.until &&
+          linked(t, t.description) === id &&
+          overlaps(a, b, t.dueDate, t.until),
+      )
+    );
   }
-  const unresolved = () => source().filter((b) => !b.returned && !identify(b));
-  function warning() {
-    if (!synced())
-      return panel(
-        "Waiting for Firestore",
-        "Availability is unconfirmed until bookings, tasks and fleet have loaded.",
-      );
-    const unknown = unresolved();
-    return unknown.length
-      ? panel(
-          "Check availability manually",
-          unknown.length +
-            " open bookings need a vehicle match. " +
-            buttons("unmatched", "Match now"),
-        )
-      : "";
-  }
-
-  function row(b, detail = "") {
-    return buttons(
-      "open",
-      bookingLabel(b) +
-        '<span class="rowInfo">' +
-        esc(b.clientName) +
-        " · " +
-        fmt(b.start) +
-        " – " +
-        fmt(b.end) +
-        detail +
-        "</span>",
-      b.id,
-      "line",
+  const unresolved = () => source().filter((b) => !returned(b) && !identify(b));
+  function waiting() {
+    return (
+      '<p class="quiet">' + esc(vehicleIssue || "Loading your data…") + "</p>"
     );
   }
   function schedule(day) {
     const events = [];
     for (const b of source()) {
-      if (b.returned) continue;
+      if (returned(b)) continue;
       for (const type of ["start", "end"])
         if (b[type]?.startsWith(day)) events.push({ b, type, time: b[type] });
     }
@@ -447,7 +473,7 @@ export function install(db, state, refresh) {
               label +
               "</small></span>" +
               '<span class="trip">' +
-              bookingLabel(b) +
+              rentalLabel(b) +
               '<span class="place">' +
               esc([b.clientName, b.location].filter(Boolean).join(" · ")) +
               "</span></span>" +
@@ -466,36 +492,27 @@ export function install(db, state, refresh) {
         ".</span></div>"
     );
   }
-  function status(id) {
-    if (off(id)) return "Inactive";
-    const active = blocks(id).find((x) => x.start <= now() && x.end > now());
-    return active ? (active.task ? "Maintenance" : "Rented") : "Available";
-  }
   function alerts() {
     const list = tasks()
       .filter((t) => t.status !== "done")
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     return (
-      source()
-        .filter((b) => !b.returned && b.end < now())
-        .map((b) => row(b, " • Overdue"))
-        .join("") +
-        list
-          .map((t) =>
-            buttons(
-              "task",
-              esc(
-                fmt(t.dueDate) +
-                  " • " +
-                  name(linked(t, t.description)) +
-                  " " +
-                  t.description,
-              ),
-              t.id,
-              "line",
+      list
+        .map((t) =>
+          buttons(
+            "task",
+            esc(
+              fmt(t.dueDate) +
+                " • " +
+                name(linked(t, t.description)) +
+                " " +
+                t.description,
             ),
-          )
-          .join("") || empty
+            t.id,
+            "line",
+          ),
+        )
+        .join("") || empty
     );
   }
 
@@ -506,11 +523,10 @@ export function install(db, state, refresh) {
       day: "numeric",
       month: "long",
     });
-    const overdue = source().filter((b) => !b.returned && b.end < now()).length;
     const upcoming = tasks().filter(
       (t) => t.status !== "done" && t.dueDate.slice(0, 10) <= shift(today(), 2),
     ).length;
-    const badge = overdue + upcoming;
+    const badge = upcoming;
     document
       .querySelectorAll(".bell-count")
       .forEach((el) => (el.textContent = badge || ""));
@@ -521,11 +537,6 @@ export function install(db, state, refresh) {
       buttons("new", '<i class="fas fa-plus"></i> Booking', "", "primary") +
       "</div>" +
       '<div class="homeActions">' +
-      buttons(
-        "go",
-        '<i class="far fa-calendar-check"></i> Availability',
-        "available",
-      ) +
       buttons("go", '<i class="far fa-calendar-alt"></i> Planning', "plan") +
       "</div>" +
       '<section class="agenda"><div class="segment">' +
@@ -548,536 +559,469 @@ export function install(db, state, refresh) {
         ? buttons(
             "go",
             '<i class="far fa-bell"></i> ' +
-              [
-                overdue
-                  ? overdue + " overdue return" + (overdue === 1 ? "" : "s")
-                  : "",
-                upcoming
-                  ? upcoming +
-                    " reminder" +
-                    (upcoming === 1 ? "" : "s") +
-                    " due"
-                  : "",
-              ]
-                .filter(Boolean)
-                .join(" · ") +
+              upcoming +
+              " reminder" +
+              (upcoming === 1 ? "" : "s") +
+              " due" +
               ' <i class="fas fa-chevron-right"></i>',
             "alerts",
             "notice",
           )
-        : "") +
-      (synced() && !plates.length ? setup() : "");
-  }
-  // A single day fits a phone. Keep the time scale available in Week.
-  function dailyPlan() {
-    const end = shift(anchor, 1) + "T00:00";
-    const begin = anchor + "T00:00";
-    const time = (s) => s.slice(11, 16);
-    return (
-      '<div class="dayList">' +
-      cars
-        .map((id) => {
-          const entries = source()
-            .filter((b) => identify(b) === id)
-            .map((b) => ({
-              ...b,
-              end: b.actualEnd && b.actualEnd < b.end ? b.actualEnd : b.end,
-            }))
-            .concat(blocks(id).filter((b) => b.task))
-            .filter(
-              (b) =>
-                overlaps(begin, end, b.start, b.end) ||
-                (!b.task && !b.returned && b.end < now() && anchor >= today()),
-            )
-            .sort((a, b) => a.start.localeCompare(b.start));
-          const list = entries
-            .map((b) => {
-              const late = !b.task && !b.returned && b.end < now();
-              const label =
-                (b.start < begin ? "00:00" : time(b.start)) +
-                " – " +
-                (b.end >= end ? "24:00" : time(b.end));
-              const caption = late ? "Overdue · " + fmt(b.end) : label;
-              return buttons(
-                b.task ? "task" : "open",
-                "<strong>" +
-                  caption +
-                  "</strong>" +
-                  esc(b.task?.description || b.clientName || "Booking"),
-                b.task?.id || b.id,
-                "slot " +
-                  (late
-                    ? "late"
-                    : b.task
-                      ? "service"
-                      : b.returned
-                        ? "past"
-                        : ""),
-              );
-            })
-            .join("");
-          return (
-            '<div class="dayRow">' +
-            vehicleLabel(id) +
-            "<div>" +
-            (list ||
-              (off(id)
-                ? "Inactive"
-                : !synced() || unresolved().length
-                  ? "Check dates"
-                  : buttons("addDay", "＋ Booking", id, "free"))) +
-            "</div></div>"
-          );
-        })
-        .join("") +
-      "</div>"
-    );
-  }
-  function planning() {
-    let out =
-      '<div class="segment planSpan">' +
-      buttons("span", "Day", "day", singleDay ? "chosen" : "") +
-      buttons("span", "Week", "week", singleDay ? "" : "chosen") +
-      "</div>" +
-      '<div class="irisActions dateActions">' +
-      buttons(
-        "move",
-        '<i class="fas fa-chevron-left" aria-label="Previous"></i>',
-        singleDay ? "-1" : "-7",
-      ) +
-      '<input type="date" id="anchor" value="' +
-      anchor +
-      '">' +
-      buttons(
-        "move",
-        '<i class="fas fa-chevron-right" aria-label="Next"></i>',
-        singleDay ? "1" : "7",
-      ) +
-      buttons("move", "Today", "0") +
-      (!singleDay || root.classList.contains("expanded")
-        ? buttons(
-            "full",
-            root.classList.contains("expanded")
-              ? "Exit full screen"
-              : "Full screen",
-          )
-        : "") +
-      "</div>" +
-      warning();
-    if (singleDay) return out + dailyPlan();
-    const dates = Array.from({ length: 7 }, (_, i) => shift(anchor, i));
-    const left = (s) => {
-      const day = s.slice(0, 10);
-      return (
-        ((ms(day) - ms(anchor)) / DAY) * 192 +
-        (+s.slice(11, 13) + s.slice(14, 16) / 60) * 8
-      );
-    };
-    const track = (caption, body) =>
-      '<div class="track"><b>' + caption + "</b><div>" + body + "</div></div>";
-    out +=
-      '<p class="quiet">Tap an empty hour to book. An amber line marks unpaid bookings.</p><div class="timeline">' +
-      track(
-        "Fleet",
-        dates
-          .map(
-            (d) =>
-              '<strong class="' +
-              (d === today() ? "today" : "") +
-              '">' +
-              new Date(d + "T12:00").toLocaleDateString("en-GB", {
-                weekday: "short",
-                day: "numeric",
-                month: "short",
-              }) +
-              '<small style="display:block;word-spacing:31px">00 06 12 18</small>' +
-              "</strong>",
-          )
-          .join(""),
-      );
-    for (const id of cars) {
-      let bars = source()
-        .filter((b) => identify(b) === id)
-        .map((b) => ({
-          ...b,
-          end: b.actualEnd && b.actualEnd < b.end ? b.actualEnd : b.end,
-        }))
-        .concat(blocks(id).filter((x) => x.task));
-      let lanes = [];
-      const html = bars
-        .filter((b) => left(b.end) > 0 && left(b.start) < 1344)
-        .sort((a, b) => a.start.localeCompare(b.start))
-        .map((b) => {
-          const l = Math.max(0, left(b.start)),
-            w = Math.max(26, Math.min(1344, left(b.end)) - l);
-          let lane = lanes.findIndex((x) => x <= l);
-          if (lane < 0) lane = lanes.length;
-          lanes[lane] = l + w;
-          const text = b.task ? b.task.description : b.clientName;
-          return (
-            '<button data-do="' +
-            (b.task ? "task" : "open") +
-            '" data-id="' +
-            esc(b.task?.id || b.id) +
-            '" style="left:' +
-            l +
-            "px;width:" +
-            w +
-            "px;top:" +
-            (4 + 52 * lane) +
-            "px;background:" +
-            (b.task
-              ? "#b45309"
-              : b.returned
-                ? "#64748b"
-                : b.end < now()
-                  ? "#be123c"
-                  : "#0d7169") +
-            ";border-left:5px solid " +
-            (due(b) ? "#fbbf24" : "transparent") +
-            '">' +
-            esc(text) +
-            "<br>" +
-            fmt(b.start) +
-            " – " +
-            fmt(b.end) +
-            "</button>"
-          );
-        })
-        .join("");
-      out += track(
-        vehicleLabel(id) + (off(id) ? " • Off" : ""),
-        '<div data-track="' +
-          id +
-          '" style="height:' +
-          Math.max(60, 8 + 52 * lanes.length) +
-          'px">' +
-          dates
-            .map(
-              (d) =>
-                '<span class="' + (d === today() ? "today" : "") + '"></span>',
-            )
-            .join("") +
-          html +
-          "</div>",
-      );
-    }
-    return out + "</div>";
-  }
-  function availability() {
-    return (
-      '<div class="irisActions"><label>Pickup<input type="datetime-local" id="from" value="' +
-      from +
-      '"></label><label>Return<input type="datetime-local" id="to" value="' +
-      to +
-      '"></label></div>' +
-      warning() +
-      (!(from && to > from)
-        ? "Choose a later return."
-        : cars
-            .map((id) => {
-              const hit = conflicts(id, from, to)[0];
-              let next = ms(from);
-              for (const b of blocks(id))
-                if (ms(b.end) > next && ms(b.start) < next + ms(to) - ms(from))
-                  next = ms(b.end);
-              const msg = !synced()
-                ? "Waiting for data"
-                : off(id)
-                  ? "Inactive"
-                  : !hit
-                    ? unresolved().length
-                      ? "Check unmatched bookings"
-                      : "Available"
-                    : next >= ms("9999-01-01")
-                      ? "Awaiting overdue return"
-                      : (hit.task ? "Maintenance" : "Reserved") +
-                        " • Next fit " +
-                        fmt(local(new Date(next)));
-              return buttons(
-                synced() && !hit && !off(id) ? "reserve" : "noop",
-                vehicleLabel(id) +
-                  "<span class=availabilityState>" +
-                  msg +
-                  "</span>",
-                id,
-                "line " +
-                  (synced() && !hit && !off(id) && !unresolved().length
-                    ? "free"
-                    : ""),
-              );
-            })
-            .join(""))
-    );
+        : "");
   }
 
-  function stats(range = period) {
-    const all = range === "all";
-    const starts = source()
-      .map((b) => b.start.slice(0, 10))
-      .filter(Boolean)
-      .sort();
-    const first = starts[0] || today(),
-      last =
-        source()
-          .map((b) => b.end.slice(0, 10))
-          .sort()
-          .pop() || today();
-    const a = all ? first : range + "-01",
-      z = all
-        ? shift(last > today() ? last : today(), 1)
-        : shift(a, new Date(+range.slice(0, 4), +range.slice(5), 0).getDate());
-    return cars.map((id) => {
-      const bookings = source().filter((b) => identify(b) === id);
-      const rentals = bookings.filter((b) => all || b.start.startsWith(range));
-      const expenses = state().expenses.filter(
-        (e) => linked(e, e.title) === id,
-      );
-      const work = tasks().filter(
-        (t) => linked(t, t.description) === id && t.status === "done",
-      );
-      const Revenue = sum(rentals, total);
-      const Maintenance = sum(
-        work.filter((t) => all || t.dueDate.startsWith(range)),
-        (t) => t.cost,
-      );
-      const Expenses =
-        Maintenance +
-        sum(
-          expenses.filter((e) => all || e.date.startsWith(range)),
-          (e) => e.amount,
-        );
-      const used = new Set();
-      for (const b of bookings) {
-        const end = b.actualEnd || b.end;
-        for (
-          let d = b.start.slice(0, 10) > a ? b.start.slice(0, 10) : a;
-          d < z && d + "T00:00" < end;
-          d = shift(d, 1)
-        )
-          used.add(d);
-      }
-      const count = Math.max(1, (ms(z) - ms(a)) / DAY);
-      const purchased = fleet[id]?.price;
-      const net =
-        sum(
-          bookings.filter((b) => b.returned),
-          total,
-        ) -
-        sum(expenses, (e) => e.amount) -
-        sum(work, (t) => t.cost);
-      return {
-        id,
-        Revenue,
-        Profit: Revenue - Expenses,
-        Expenses,
-        Maintenance,
-        Occupancy: Math.round((100 * used.size) / count),
-        "Unused days": count - used.size,
-        "Daily rate": Revenue / Math.max(1, sum(rentals, days)),
-        Recovery: +purchased ? Math.round((net * 100) / purchased) : null,
-      };
-    });
-  }
-  function chart(list, k) {
-    const max = Math.max(1, ...list.map((x) => Math.abs(x[k])));
-    return list
-      .sort((a, b) => (b[k] ?? -Infinity) - (a[k] ?? -Infinity))
-      .map((x) => {
-        const n = x[k],
-          display =
-            n == null
-              ? "—"
-              : ["Occupancy", "Recovery"].includes(k)
-                ? n + "%"
-                : k === "Unused days"
-                  ? n
-                  : money(n);
-        return buttons(
-          "profile",
-          vehicleLabel(x.id) +
-            "<strong>" +
-            display +
-            '</strong><span class="meter"><i style="width:' +
-            (Math.abs(n) * 100) / max +
-            "%;background:" +
-            (n < 0 ? "#b44238" : "#117e75") +
-            '"></i></span>',
-          x.id,
-          "bar",
-        );
-      })
+  const shortDate = (s) =>
+    new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const time = (s) => s.slice(11, 16);
+  function planning() {
+    // One selected day, with a week of dates visible even on narrow screens.
+    const monday = shift(
+      anchor,
+      -((new Date(anchor + "T12:00").getDay() + 6) % 7),
+    );
+    const week = Array.from({ length: 7 }, (_, i) => shift(monday, i));
+    const dates = week
+      .map((d) =>
+        buttons(
+          "pickDate",
+          "<small>" +
+            new Date(d + "T12:00").toLocaleDateString("en-GB", {
+              weekday: "short",
+            }) +
+            "</small><b>" +
+            Number(d.slice(-2)) +
+            "</b>",
+          d,
+          (d === anchor ? "picked " : "") + (d === today() ? "today" : ""),
+        ),
+      )
       .join("");
-  }
-  function compare() {
-    if (!synced()) return warning();
-    if (!plates.length)
-      return panel(
-        "Link historical bookings",
-        "Load the fleet file to match old plates before comparing cars." +
-          setup(),
-      );
-    const list = stats();
-    const missed = source().filter(
-      (b) => !identify(b) && (period === "all" || b.start.startsWith(period)),
-    ).length;
+    const head =
+      '<section class="weekCard"><div class="weekHead">' +
+      buttons("move", '<i class="fas fa-chevron-left"></i>', "-7") +
+      '<input id="anchor" aria-label="Planning date" type="date" value="' +
+      anchor +
+      '">' +
+      buttons("move", '<i class="fas fa-chevron-right"></i>', "7") +
+      buttons("move", "Today", "0") +
+      '</div><div class="weekDays">' +
+      dates +
+      "</div></section>" +
+      '<div class="planChoices"><select id="planCar" aria-label="Filter by vehicle">' +
+      options("All vehicles") +
+      "</select>" +
+      buttons("planBooking", "＋ Booking", "", "primary") +
+      "</div>";
+    if (!synced()) return head + waiting();
+    const begin = anchor + "T00:00",
+      end = shift(anchor, 1) + "T00:00";
+    const groups = {
+      Returns: [],
+      Pickups: [],
+      "On rent all day": [],
+      Maintenance: [],
+    };
+    for (const b of source()) {
+      const until = endOf(b),
+        id = identify(b);
+      if (planCar && planCar !== id) continue;
+      if (!overlaps(begin, end, b.start, until) && until !== begin) continue;
+      const starts = b.start.startsWith(anchor),
+        ends = until.startsWith(anchor);
+      const type = starts ? "Pickups" : ends ? "Returns" : "On rent all day";
+      const caption = starts ? time(b.start) : ends ? time(until) : "All day";
+      const sub =
+        starts || !ends
+          ? "Return " + (ends ? "" : shortDate(until) + " · ") + time(until)
+          : "Pickup " + shortDate(b.start) + " · " + time(b.start);
+      const complete = returned(b);
+      const status = complete
+        ? "Returned"
+        : starts
+          ? "Pickup"
+          : ends
+            ? "Return"
+            : "Rented";
+      const content =
+        '<span class="planTime"><b>' +
+        esc(caption) +
+        '</b><small class="' +
+        (complete ? "done" : starts ? "start" : "end") +
+        '">' +
+        status +
+        "</small></span>" +
+        '<span class="planText">' +
+        rentalLabel(b) +
+        "<span>" +
+        esc([b.clientName, b.location].filter(Boolean).join(" · ")) +
+        "</span><small>" +
+        esc(sub) +
+        '</small></span><i class="fas fa-chevron-right"></i>';
+      groups[type].push({
+        when: starts ? b.start : until,
+        html: buttons("open", content, b.id, "planEntry"),
+      });
+    }
+    for (const t of tasks()) {
+      const id = linked(t, t.description);
+      if (
+        !id ||
+        !t.until ||
+        t.status === "done" ||
+        (planCar && planCar !== id) ||
+        !overlaps(begin, end, t.dueDate, t.until)
+      )
+        continue;
+      groups.Maintenance.push({
+        when: t.dueDate,
+        html: buttons(
+          "task",
+          '<span class="planText">' +
+            vehicleLabel(id) +
+            "<span>" +
+            esc(t.description) +
+            "</span><small>" +
+            fmt(t.dueDate) +
+            " – " +
+            fmt(t.until) +
+            "</small></span>",
+          t.id,
+          "planEntry maintenance",
+        ),
+      });
+    }
+    const rows = Object.entries(groups)
+      .filter(([, items]) => items.length)
+      .map(
+        ([title, items]) =>
+          '<section class="planGroup"><h3>' +
+          title +
+          "</h3>" +
+          items
+            .sort((a, b) => a.when.localeCompare(b.when))
+            .map((e) => e.html)
+            .join("") +
+          "</section>",
+      )
+      .join("");
+    const missed =
+      planCar && unresolved().some((b) => overlaps(begin, end, b.start, b.end));
     return (
-      '<div class="reportPick"><label>Period<select id="range"><option value="all">All time</option><option value="month" ' +
-      (period === "all" ? "" : "selected") +
-      '>Month</option></select></label><label>Compare<select id="metric">' +
-      Object.keys(list[0])
-        .slice(1)
-        .map(
-          (k) =>
-            "<option " +
-            (metric === k ? "selected" : "") +
-            ">" +
-            k +
-            "</option>",
-        )
-        .join("") +
-      "</select></label></div>" +
-      (period === "all"
-        ? ""
-        : '<input aria-label="Month" type="month" id="period" value="' +
-          period +
-          '">') +
+      head +
       (missed
         ? buttons(
             "unmatched",
-            missed + " unmatched bookings · Review",
+            "Some rentals have no matching plate · Review",
             "",
             "notice",
           )
         : "") +
-      '<div class="irisPanel">' +
-      chart(list, metric) +
-      '</div><details class="setup"><summary>How these estimates work</summary>Booked value by pickup date, linked expenses and completed services by due date. Count each cost once. Occupancy uses days touched across the selected period. Recovery uses returned rentals and linked costs since the first booking. Finance Reports is unchanged.</details>' +
-      panel(
-        "Future booked value",
-        money(
-          sum(
-            source().filter(
-              (b) => identify(b) && !b.returned && b.start > now(),
-            ),
-            total,
-          ),
-        ),
-      )
+      (rows ||
+        '<div class="emptyList">No rentals or maintenance scheduled for ' +
+          shortDate(begin) +
+          ".</div>")
     );
   }
-  function garage() {
-    if (!selected)
-      return (
-        setup() +
-        warning() +
-        cars
-          .map((id) =>
-            buttons(
-              "profile",
-              vehicleLabel(id) +
-                "<span class=availabilityState>" +
-                (synced() &&
-                (status(id) !== "Available" || !unresolved().length)
-                  ? status(id)
-                  : "Check dates") +
-                "</span>",
-              id,
-              "line",
-            ),
-          )
-          .join("")
-      );
-    const id = selected,
-      p = fleet[id] || {},
-      bs = source()
-        .filter((b) => identify(b) === id)
-        .sort((a, b) => b.start.localeCompare(a.start));
-    const field = (k, title, type = "text") =>
-      "<label>" +
-      title +
-      '<input id="p' +
-      k +
-      '" type="' +
-      type +
-      '" value="' +
-      esc(p[k]) +
-      '"></label>';
-    const renderList = (rows) => rows.map((b) => row(b)).join("") || empty;
-    return (
-      buttons("go", "‹ All vehicles", "garage") +
-      panel(
-        vehicleLabel(id),
-        setup() +
-          (p.photo ? '<img alt="Vehicle" src="' + esc(p.photo) + '">' : "") +
-          grid(
-            field("fuel", "Fuel") +
-              field("gear", "Transmission") +
-              field("date", "Purchased", "date") +
-              field("price", "Purchase price DH", "number"),
-          ) +
-          '<label>Photo<input id="pPhoto" type="file" accept="image/*"></label><label><input id="pOff" type="checkbox" ' +
-          (p.inactive ? "checked" : "") +
-          "> Temporarily inactive</label>" +
-          buttons("saveProfile", "Save", id, "primary") +
-          "<p>" +
-          sum(bs, days) +
-          " booked days • " +
-          money(sum(bs, total)) +
-          " booked • " +
-          stats("all").find((r) => r.id === id).Occupancy +
-          "% occupancy overall" +
-          "</p>",
-      ) +
-      panel(
-        "Current & upcoming",
-        renderList(bs.filter((b) => !b.returned && b.end >= now())),
-      ) +
-      panel(
-        "History",
-        renderList(bs.filter((b) => b.returned || b.end < now())),
-      ) +
-      panel(
-        "Maintenance",
-        tasks()
-          .filter((t) => linked(t, t.description) === id)
-          .map((t) =>
-            buttons(
-              "task",
-              esc(t.description) + " · " + fmt(t.dueDate) + " · " + t.status,
-              t.id,
-              "line",
-            ),
-          )
-          .join("") || empty,
-      )
-    );
+
+  // On a brand new device, even a partial set of historical plates can
+  // be compared immediately. Keep unknown plates separate from model IDs.
+  function reportId(b) {
+    const id = identify(b);
+    if (id || plates.length) return id;
+    const codes = numbers(b.carName);
+    return codes.length === 1 ? "history-" + codes[0] : "";
   }
-  async function saveProfile(id) {
-    requireKey();
-    if (fleet[id]?.locked)
-      throw Error("Cannot unlock this profile. No changes saved.");
-    const data = { inactive: $("pOff").checked, photo: fleet[id]?.photo || "" };
-    for (const k of ["fuel", "gear", "price", "date"]) data[k] = val("p" + k);
-    const file = $("pPhoto").files[0];
-    if (file) {
-      const image = await createImageBitmap(file),
-        canvas = document.createElement("canvas"),
-        scale = Math.min(1, 460 / Math.max(image.width, image.height));
-      canvas.width = image.width * scale;
-      canvas.height = image.height * scale;
-      canvas
-        .getContext("2d")
-        .drawImage(image, 0, 0, canvas.width, canvas.height);
-      data.photo = canvas.toDataURL("image/jpeg", 0.65);
+  const reportName = (id) =>
+    id.startsWith("history-") ? id.slice(8) : name(id);
+  function stats() {
+    const all = period === "all";
+    const include = (d) => all || d.startsWith(period);
+    const start = all
+      ? source().reduce(
+          (earliest, b) =>
+            b.start.slice(0, 10) < earliest ? b.start.slice(0, 10) : earliest,
+          today(),
+        )
+      : period + "-01";
+    const through = all
+      ? source().reduce(
+          (latest, b) =>
+            endOf(b).slice(0, 10) > latest ? endOf(b).slice(0, 10) : latest,
+          today(),
+        )
+      : "";
+    const until = all
+      ? shift(through, 1)
+      : shift(
+          start,
+          new Date(+period.slice(0, 4), +period.slice(5), 0).getDate(),
+        );
+    const length = Math.max(1, (ms(until) - ms(start)) / DAY);
+    const groupFor = (id) => ({
+      id,
+      rentals: [],
+      maintenance: 0,
+      other: 0,
+      used: new Set(),
+    });
+    const groups = new Map(cars.map((id) => [id, groupFor(id)]));
+    for (const b of source()) {
+      const code = reportId(b);
+      if (!code) continue;
+      if (!groups.has(code)) groups.set(code, groupFor(code));
+      const car = groups.get(code);
+      if (include(b.start)) car.rentals.push(b);
+      const end = endOf(b);
+      for (
+        let d = b.start.slice(0, 10) > start ? b.start.slice(0, 10) : start;
+        d < until && d + "T00:00" < end;
+        d = shift(d, 1)
+      )
+        car.used.add(d);
     }
-    await change(
-      doc(db, profiles, id),
-      { box: await seal(data), inactive: data.inactive },
-      true,
-    );
-    alert("Profile saved");
+    for (const t of tasks()) {
+      const car = groups.get(linked(t, t.description));
+      if (car && t.status === "done" && include(t.dueDate))
+        car.maintenance += Number(t.cost) || 0;
+    }
+    for (const e of state().expenses) {
+      const car = groups.get(linked(e, e.title));
+      if (car && include(e.date)) car.other += Number(e.amount) || 0;
+    }
+    const withHistory = groups.size > cars.length;
+    return [...groups.values()]
+      .filter(
+        (car) =>
+          !withHistory ||
+          plate(car.id) ||
+          car.rentals.length ||
+          car.used.size ||
+          car.other ||
+          car.maintenance,
+      )
+      .map(({ id, rentals, used, maintenance, other }) => {
+        const revenue = sum(rentals, total),
+          balance = sum(rentals, due),
+          costs = other + maintenance;
+        return {
+          id,
+          rentals,
+          values: {
+            Revenue: revenue,
+            "Cash received": sum(rentals, (b) =>
+              b.restPaid ? total(b) : Number(b.amountReceived || 0),
+            ),
+            "Balance due": balance,
+            Profit: revenue - costs,
+            Expenses: costs,
+            Maintenance: maintenance,
+            Bookings: rentals.length,
+            "Rental days": used.size,
+            Occupancy: Math.round((100 * used.size) / length),
+            "Unused days": length - used.size,
+            "Daily rate": revenue / Math.max(1, sum(rentals, days)),
+            "Future bookings": sum(
+              rentals.filter((b) => !returned(b) && b.start > now()),
+              total,
+            ),
+          },
+        };
+      });
   }
+  const displayMetric = (k, n) =>
+    k === "Occupancy"
+      ? n + "%"
+      : ["Rental days", "Unused days", "Bookings"].includes(k)
+        ? String(n)
+        : money(n);
+  function compare() {
+    if (!synced() || !loaded.has("expenses")) return waiting();
+    const list = stats().sort((a, b) => b.values[metric] - a.values[metric]);
+    if (!list.length)
+      return (
+        '<p class="quiet">No vehicle records in this month.</p>' +
+        buttons("allTime", "All time")
+      );
+    const highest = Math.max(
+      1,
+      ...list.map((car) => Math.abs(car.values[metric])),
+    );
+    const choices = Object.keys(list[0]?.values || {})
+      .map(
+        (k) =>
+          "<option " + (k === metric ? "selected" : "") + ">" + k + "</option>",
+      )
+      .join("");
+    const missed = source().filter(
+      (b) => !reportId(b) && (period === "all" || b.start.startsWith(period)),
+    ).length;
+    const chart = list
+      .map(({ id, values, rentals }) => {
+        const amount = values[metric];
+        const caption =
+          rentals.length === 1 ? "1 booking" : rentals.length + " bookings";
+        return buttons(
+          "breakdown",
+          "<span>" +
+            vehicleLabel(id, reportName(id)) +
+            "<small>" +
+            caption +
+            "</small></span><strong>" +
+            displayMetric(metric, amount) +
+            '</strong><span class="meter"><i style="width:' +
+            (Math.abs(amount) * 100) / highest +
+            "%;background:" +
+            (amount < 0 ? "#b44238" : "#117e75") +
+            '"></i></span>',
+          id,
+          "bar",
+        );
+      })
+      .join("");
+    return (
+      '<div class="reportPick"><label>Period<select id="range"><option value="all">All time</option><option value="month" ' +
+      (period === "all" ? "" : "selected") +
+      '>Month</option></select></label><label>Compare<select id="metric">' +
+      choices +
+      "</select></label></div>" +
+      (period === "all"
+        ? ""
+        : '<input type="month" aria-label="Month" id="period" value="' +
+          period +
+          '">') +
+      (vehicleIssue ? waiting() : "") +
+      (missed
+        ? buttons(
+            "unmatched",
+            missed +
+              " unmatched booking" +
+              (missed === 1 ? "" : "s") +
+              " · Review",
+            "",
+            "notice",
+          )
+        : "") +
+      '<p class="quiet">Tap a car to see its bookings and costs.</p><div class="irisPanel comparison">' +
+      chart +
+      "</div>" +
+      '<details class="setup"><summary>How totals are calculated</summary>Revenue includes the full rental price and extras, grouped by pickup date. Profit subtracts linked expenses and completed maintenance. Record each cost once. Rental days count distinct calendar days in the period, including partial days and future bookings.</details>'
+    );
+  }
+  function breakdown(id) {
+    const result = stats().find((car) => car.id === id);
+    if (!result) return;
+    const { rentals, values } = result;
+    const rows = [
+      "Revenue",
+      "Cash received",
+      "Balance due",
+      "Expenses",
+      "Profit",
+    ]
+      .map(
+        (k) =>
+          "<div><span>" + k + "</span><b>" + money(values[k]) + "</b></div>",
+      )
+      .join("");
+    detail(
+      reportName(id),
+      '<div class="carTotals">' +
+        rows +
+        "</div><h3>" +
+        rentals.length +
+        (rentals.length === 1 ? " booking" : " bookings") +
+        "</h3>" +
+        rentals
+          .sort((a, b) => b.start.localeCompare(a.start))
+          .map((b) =>
+            buttons(
+              "open",
+              "<span>" +
+                esc(b.clientName || "Booking") +
+                "<small>" +
+                new Date(b.start).toLocaleDateString("en-GB") +
+                "</small></span><b>" +
+                money(total(b)) +
+                "</b>",
+              b.id,
+              "line",
+            ),
+          )
+          .join(""),
+    );
+  }
+
+  function garage() {
+    return (
+      '<form id="newVehicle" class="irisPanel"><h3>Add a car</h3>' +
+      '<label>Car name<input required maxlength="45" placeholder="e.g. clio" autocapitalize="off" name="label"></label>' +
+      '<label>Plate number<input required maxlength="24" placeholder="12345-T-1" autocapitalize="characters" name="plate"></label>' +
+      '<button class="irisBtn primary" type="submit">＋ Add car</button><p role="status" id="vehicleStatus"></p></form>' +
+      '<section class="irisPanel carList"><h3>Your cars</h3><div id="garageList"></div></section>'
+    );
+  }
+  function showCars() {
+    const list = $("garageList");
+    if (!list) return;
+    list.innerHTML = !loaded.has("vehicles")
+      ? waiting()
+      : (vehicleIssue ? waiting() : "") +
+        cars
+          .map(
+            (id) =>
+              '<div><i class="fas fa-car"></i>' + vehicleLabel(id) + "</div>",
+          )
+          .join("");
+  }
+  // Only create new records. Leave profiles, catalogue entries and historical
+  // bookings untouched. A transaction prevents duplicate concurrent inserts.
+  async function insertVehicle(id, record, initial = false) {
+    const ref = doc(vehicles, id);
+    await runTransaction(db, async (tx) => {
+      const existing = await tx.get(ref);
+      if (existing.exists()) {
+        if (initial) return;
+        throw Error("This plate is already in My vehicles.");
+      }
+      tx.set(ref, record);
+    });
+  }
+  root.addEventListener("submit", async (e) => {
+    if (e.target.id !== "newVehicle") return;
+    e.preventDefault();
+    const form = e.target,
+      btn = form.querySelector("button"),
+      status = $("vehicleStatus");
+    if (btn.disabled) return;
+    const data = new FormData(form),
+      label = data.get("label").trim(),
+      p = normalizePlate(data.get("plate"));
+    btn.disabled = true;
+    try {
+      if (!loaded.has("vehicles") || vehicleIssue)
+        throw Error(vehicleIssue || "Wait for your cars to finish loading.");
+      if (!label || !validPlate(p))
+        throw Error(
+          "Enter a car name and a valid plate, for example 12345-T-1.",
+        );
+      const id = customId(p);
+      if (cars.some((id) => plate(id) && customId(plate(id)) === customId(p)))
+        throw Error("This plate is already in My vehicles.");
+      await insertVehicle(id, { label, plate: p });
+      form.reset();
+      status.textContent = label + " " + p + " added.";
+      status.className = "paid";
+    } catch (error) {
+      status.textContent = error.message;
+      status.className = "unpaid";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  const validPlate = (p) =>
+    /^[0-9]{1,6}(?:-[A-Z\u0621-\u064A]{1,3}-[0-9]{1,3})?$/.test(p);
+  const customId = (p) => "car-" + serial(p);
+
   const pack = (x) =>
     JSON.stringify(x, function (k, v) {
       return this[k] instanceof Timestamp
@@ -1094,10 +1038,10 @@ export function install(db, state, refresh) {
     );
 
   // Keep the stale-edit check without creating any history documents.
-  async function change(ref, patch, create = false) {
+  async function change(ref, patch) {
     await runTransaction(db, async (tx) => {
       const old = (await tx.get(ref)).data();
-      if (!old && !create) throw Error("Record no longer exists.");
+      if (!old) throw Error("Record no longer exists.");
       if (
         old &&
         ref.parent.id === "admin_bookings" &&
@@ -1108,52 +1052,95 @@ export function install(db, state, refresh) {
       tx.set(ref, patch, { merge: true });
     });
   }
-  let unsub,
-    seq = 0,
-    device = "";
-  function listen() {
-    unsub?.();
-    unsub = onSnapshot(
-      collection(db, profiles),
+  function updateLists() {
+    cars = [...originalIds, ...additions.keys()];
+    selectors();
+    refresh();
+    refreshVehicleLists();
+    if (!$("view-finance").classList.contains("hidden"))
+      renderFinanceDashboard();
+    draw();
+  }
+  async function registerFleet() {
+    if (!ready || !vehicles || !window.initialFleet) return;
+    const session = generation;
+    const seed = window.initialFleet;
+    delete window.initialFleet;
+    let codes;
+    try {
+      codes = atob(seed).split(",");
+    } catch {
+      return;
+    }
+    if (!(await validOriginal(codes)) || session !== generation) return;
+    plates = codes.map((code) => code + "-T-1");
+    updateLists();
+    try {
+      await insertVehicle("original", { codes }, true);
+    } catch (e) {
+      alert("The original car list could not sync. " + e.message);
+    }
+  }
+  async function listen(uid, session) {
+    // Vehicle registrations have their own user-scoped collection. Nothing
+    // in the public vehicle catalogue or existing bookings is migrated.
+    vehicles = collection(db, "admin_settings", uid, "vehicles");
+    await registerFleet();
+    if (session !== generation) return;
+    let revision = 0;
+    unsubscribe = onSnapshot(
+      vehicles,
       async (snap) => {
-        const version = ++seq,
-          updated = {};
-        for (const d of snap.docs) {
-          try {
-            updated[d.id] = key
-              ? await unseal(d.data().box)
-              : { inactive: d.data().inactive };
-          } catch {
-            updated[d.id] = { inactive: d.data().inactive, locked: true };
-          }
+        const current = ++revision;
+        const extra = new Map();
+        for (const entry of snap.docs) {
+          const { label, plate: p, codes } = entry.data();
+          if (entry.id === "original" && (await validOriginal(codes)))
+            plates = codes.map((c) => c + "-T-1");
+          else if (
+            typeof label === "string" &&
+            typeof p === "string" &&
+            validPlate(p) &&
+            entry.id === customId(p)
+          )
+            extra.set(entry.id, { label, plate: p });
         }
-        if (version === seq) {
-          fleet = updated;
-          loaded.add("profiles");
-          draw();
-        }
+        if (session !== generation || revision !== current) return;
+        for (const p of plates) extra.delete(customId(p));
+        additions = extra;
+        vehicleIssue = "";
+        loaded.add("vehicles");
+        updateLists();
       },
-      alertError,
+      () => {
+        vehicleIssue =
+          "Vehicle sync is unavailable. Refresh before adding another car.";
+        // Preserve access to reservations and historical comparisons even
+        // when this account cannot listen to the new collection.
+        loaded.add("vehicles");
+        updateLists();
+      },
     );
   }
-  function draw(force = false) {
+  function draw() {
     if (!ready) return;
-    if (!ops.querySelector("details[open]") || plates.length) dashboard();
+    dashboard();
     if (root.classList.contains("hidden") || !labels[current]) return;
-
-    if (!force && current === "garage" && selected && root.querySelector("h2"))
+    if (current === "garage" && $("newVehicle")) {
+      showCars();
       return;
+    }
     const parts = {
       plan: planning,
-      available: availability,
       garage,
       compare,
-
       alerts: () =>
         buttons("go", "＋ Task or reminder", "service") +
-        panel("Overdue & reminders", alerts()),
+        panel("Reminders", alerts()),
     };
     root.innerHTML = "<h2>" + labels[current] + "</h2>" + parts[current]();
+    if (current === "garage") showCars();
+    if ($("planCar")) $("planCar").value = planCar;
   }
   function detail(title, content) {
     $("irisDialog").innerHTML =
@@ -1171,13 +1158,15 @@ export function install(db, state, refresh) {
       if (await markReturned(id)) closeBookingModal();
     },
     new: () => start(),
-    reserve: (id) => start(id, from, to),
-    profile: (id) => {
-      go("garage");
-      selected = id;
-      draw(true);
+    breakdown,
+    allTime: () => {
+      period = "all";
+      draw();
     },
-    saveProfile,
+    planBooking: () => {
+      const time = anchor === today() ? now().slice(10) : "T10:00";
+      start(planCar, anchor + time, shift(anchor, 1) + time);
+    },
     task: (id) => {
       go("service");
       editService(id);
@@ -1190,7 +1179,7 @@ export function install(db, state, refresh) {
         (current === "compare"
           ? source().filter(
               (b) =>
-                !identify(b) &&
+                !reportId(b) &&
                 (period === "all" || b.start.startsWith(period)),
             )
           : unresolved()
@@ -1216,28 +1205,13 @@ export function install(db, state, refresh) {
     },
     cancel: (id) => deleteMemo(id),
     close: () => {},
-    span: (id) => {
-      singleDay = id === "day";
+    pickDate: (date) => {
+      anchor = date;
       draw();
     },
     move: (n) => {
       anchor = +n ? shift(anchor, +n) : today();
       draw();
-    },
-    addDay: (id) => start(id, anchor + "T10:00", shift(anchor, 1) + "T10:00"),
-    full: () => {
-      root.classList.toggle("expanded");
-      draw();
-    },
-    forget: () => {
-      if (
-        confirm(
-          "Remove the setup key from this browser? Keep the original file.",
-        )
-      ) {
-        localStorage.removeItem(device);
-        location.reload();
-      }
     },
     pay: async (id) => {
       if (await toggleRestPaid(id, true)) closeBookingModal();
@@ -1249,43 +1223,23 @@ export function install(db, state, refresh) {
   document.addEventListener(
     "click",
     safe(async (e) => {
-      const btn = e.target.closest("[data-do]"),
-        track = e.target.closest("[data-track]");
-      if (btn) {
-        if ($("irisDialog").open) $("irisDialog").close();
-        await actions[btn.dataset.do]?.(btn.dataset.id);
-      } else if (track) {
-        const h = Math.floor(
-          (e.clientX - track.getBoundingClientRect().left) / 8,
-        );
-        const a =
-          shift(anchor, Math.floor(h / 24)) +
-          "T" +
-          String(h % 24).padStart(2, "0") +
-          ":00";
-        start(track.dataset.track, a, shift(a.slice(0, 10), 1) + a.slice(10));
-      }
+      const btn = e.target.closest("[data-do]");
+      if (!btn) return;
+      if ($("irisDialog").open) $("irisDialog").close();
+      await actions[btn.dataset.do]?.(btn.dataset.id);
     }),
   );
   document.addEventListener(
     "change",
     safe(async (e) => {
       const { id, value } = e.target;
-      if (e.target.classList.contains("irisKey") && e.target.files[0]) {
-        const text = await e.target.files[0].text();
-        await unlock(text);
-        localStorage[device] = text;
-        location.reload();
-        return;
-      }
-      if (!value) return;
-      if (id === "range")
+      if (id === "planCar") planCar = value;
+      else if (!value) return;
+      else if (id === "range")
         period = value === "all" ? "all" : today().slice(0, 7);
       else if (id === "anchor") anchor = value;
       else if (id === "period") period = value;
       else if (id === "metric") metric = value;
-      else if (id === "from") from = value;
-      else if (id === "to") to = value;
       else return;
       draw();
     }),
@@ -1293,12 +1247,7 @@ export function install(db, state, refresh) {
   async function update(section) {
     if (section === "bookings" && !plates.length) {
       await recognizeRoster(source());
-      if (plates.length) {
-        selectors();
-        refresh();
-        if (!$("view-finance").classList.contains("hidden"))
-          renderFinanceDashboard();
-      }
+      if (plates.length) updateLists();
     }
     if (section) loaded.add(section);
     if (key)
@@ -1312,44 +1261,65 @@ export function install(db, state, refresh) {
         }
     draw();
   }
-  setInterval(() => {
-    if (ready && !document.hidden) {
-      if (
-        !["plan", "available"].includes(current) &&
-        !root.querySelector("details[open]")
-      )
-        draw();
+  let lastClockCheck = Date.now();
+  function refreshTime() {
+    const check = Date.now();
+    const crossed = (s) => ms(s) > lastClockCheck && ms(s) <= check;
+    // Only rebuild the lists on an actual boundary. Keep search results,
+    // the selected day and any unfinished form intact between updates.
+    const transition =
+      check < lastClockCheck ||
+      source().some((b) => !b.returned && (crossed(b.start) || crossed(b.end)));
+    lastClockCheck = check;
+    if (transition) {
+      refresh();
+      refreshClock();
+      draw();
     }
-  }, 60000);
+  }
+  function tick() {
+    if (!ready || document.hidden) return;
+    refreshTime();
+    if (current === "compare" || current === "plan") dashboard();
+    else draw();
+  }
+  setInterval(tick, 15000);
+  document.addEventListener("visibilitychange", tick);
+  window.addEventListener("pageshow", tick);
   return {
     lock() {
       ready = false;
-      seq++;
-      unsub?.();
+      generation++;
+      unsubscribe?.();
       key = null;
       plates = [];
+      additions.clear();
+      cars = [...originalIds];
       privateInfo = {};
       loaded.clear();
     },
     async init(uid) {
-      device = "irisSetup-" + uid;
+      const session = ++generation;
+      // Preserve already unlocked private notes on trusted devices.
+      // They are independent of fleet registration and normal booking edits.
       try {
-        if (localStorage[device]) await unlock(localStorage[device]);
-      } catch {
-        alert("Please load your original Iris-private.json in My vehicles.");
+        const saved = localStorage["irisSetup-" + uid];
+        if (saved) await unlock(saved);
+      } catch {}
+      if (session !== generation) return;
+      ready = true;
+      for (const id of ["irisPhone", "irisNotes"]) {
+        $(id).closest("label").hidden = !key;
+        $(id).disabled = !key;
       }
       selectors();
-      if (key && source().length) {
-        refresh();
-        if (!$("view-finance").classList.contains("hidden"))
-          renderFinanceDashboard();
-      }
-      ready = true;
-      $("privateHint").hidden = !!key;
-      $("irisPhone").disabled = $("irisNotes").disabled = !key;
-      listen();
+      await listen(uid, session);
       await update();
     },
+    returned,
+    registerFleet,
+    rentalLabel,
+    refreshTime,
     update,
     matchesBooking,
     bookingLabel,
@@ -1359,9 +1329,7 @@ export function install(db, state, refresh) {
     vehicleCaption(record) {
       const id = linked(record, record.title || record.description);
       return id
-        ? '<small class="vehicleCaption">' +
-            esc(plate(id) || model(id)) +
-            "</small>"
+        ? '<small class="vehicleCaption">' + esc(name(id)) + "</small>"
         : "";
     },
     change,
@@ -1369,7 +1337,6 @@ export function install(db, state, refresh) {
     plate,
     model,
     leave() {
-      root.classList.remove("expanded");
       current = "";
       $("irisDialog").close();
     },
@@ -1403,18 +1370,18 @@ export function install(db, state, refresh) {
     },
     modal(b) {
       const next =
-        !b.returned &&
+        !returned(b) &&
         identify(b) &&
         source()
           .filter(
             (c) =>
-              !c.returned &&
+              !returned(c) &&
               identify(c) === identify(b) &&
               c.start >= b.end &&
               c.start >= now(),
           )
           .sort((a, b) => a.start.localeCompare(b.start))[0];
-      $("modalCarName").innerHTML = bookingLabel(b);
+      $("modalCarName").innerHTML = rentalLabel(b);
       $("bookingModal").querySelector(".custom-scroll").scrollTop = 0;
       $("irisDetail").innerHTML =
         esc(
@@ -1434,7 +1401,7 @@ export function install(db, state, refresh) {
           : b.restPaid
             ? buttons("unpay", "Mark unpaid", b.id)
             : "") +
-        (!b.returned && b.start <= now()
+        (!returned(b) && b.start <= now()
           ? buttons("returned", "Mark returned", b.id)
           : "") +
         buttons("cancel", "Delete", b.id, "danger") +
@@ -1446,18 +1413,19 @@ export function install(db, state, refresh) {
       const id = val("irisCar"),
         old = source().find((b) => b.id === editId);
       if (!id && (!old || identify(old))) throw Error("Choose a vehicle.");
-      if (id && off(id) && identify(old || {}) !== id)
-        throw Error("Vehicle is inactive.");
       if (
         id &&
         !old?.returned &&
-        conflicts(id, data.start, data.end, editId).length &&
+        !returned(data) &&
+        conflicts(id, data.start, data.end, editId) &&
         !confirm(
-          "Vehicle already reserved, overdue or in maintenance. Save overlapping booking anyway?",
+          "Vehicle already reserved or in maintenance. Save overlapping booking anyway?",
         )
       )
         return false;
       if (
+        !old?.returned &&
+        !returned(data) &&
         unresolved().some(
           (b) =>
             b.id !== editId && overlaps(data.start, data.end, b.start, b.end),
@@ -1472,8 +1440,9 @@ export function install(db, state, refresh) {
         (val("irisPhone") || val("irisNotes"))
       )
         throw Error("Unlock private fields before editing these details.");
-      if (!id && old) data.carName = old.carName;
-      if (old && id === identify(old)) data.carName = old.carName || model(id);
+      // Keep an existing name intact unless the owner switches vehicles.
+      data.carName =
+        old && id === identify(old) ? old.carName || name(id) : name(id);
       data.vehicle = id;
       data.refunded = $("irisRefund").checked;
       if (
