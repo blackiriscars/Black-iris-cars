@@ -1,0 +1,292 @@
+.irisPanel,
+.irisBtn,
+.irisFields input:not([type="checkbox"]),
+.irisFields select,
+.irisFields textarea {
+  border: 1px solid #e0e4ef;
+  border-radius: 12px;
+  background: white;
+  color: #243153;
+  padding: 11px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.irisPanel {
+  padding: 16px;
+  margin: 12px 0;
+  box-shadow: 0 2px 5px #23346906;
+}
+.irisPanel h3,
+.irisFields h2 {
+  font-size: 17px;
+  font-weight: 750;
+  margin: 6px 0 10px;
+}
+.irisFields h2 {
+  font-size: 23px;
+}
+.irisFields label,
+.quiet {
+  display: block;
+  color: #52607a;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.irisFields input:not([type="checkbox"]),
+.irisFields select,
+.irisFields textarea {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  margin-top: 4px;
+  min-height: 46px;
+  appearance: none;
+}
+.irisFields input[type="file"] {
+  white-space: normal;
+}
+.irisBtn {
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+  color: #4338ca;
+}
+.irisBtn:active,
+.irisBtn:hover {
+  background: #eef2ff;
+}
+.irisBtn.primary {
+  background: #4f46e5;
+  color: white;
+}
+.irisActions,
+.irisTop,
+.event {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.irisActions {
+  flex-wrap: wrap;
+}
+.irisActions > * {
+  flex: 1 1 auto;
+}
+.irisActions input#anchor {
+  width: 156px;
+  flex: 1 0 140px;
+  margin: 0;
+}
+.irisTop .irisBtn {
+  background: transparent;
+  color: inherit;
+  border: 0;
+}
+.irisGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+.tile {
+  text-align: left;
+  font-size: 13px;
+  color: #64748b;
+}
+.tile strong {
+  display: block;
+  font-size: 19px;
+  color: #312e81;
+}
+.event {
+  border-top: 1px solid #edf0f7;
+}
+.event b {
+  color: #4f46e5;
+  min-width: 56px;
+}
+.line,
+.bar {
+  width: 100%;
+  text-align: left;
+  margin: 4px 0;
+  font-weight: 400;
+  color: #334155;
+}
+.line strong {
+  color: #312e81;
+}
+.free,
+.free strong {
+  background: #ecfdf5;
+  color: #047857;
+}
+.bar {
+  font-size: 13px;
+  border: 0;
+  padding: 5px;
+}
+.bar b {
+  float: right;
+}
+.bar i {
+  display: block;
+  height: 7px;
+  clear: both;
+  border-radius: 10px;
+  margin-top: 5px;
+}
+.timeline {
+  overflow: auto;
+  max-height: 72dvh;
+  border: 1px solid #ddd;
+  border-radius: 14px;
+  background: white;
+}
+.track {
+  display: flex;
+  width: max-content;
+  border-bottom: 1px solid #e4e7f4;
+  font-size: 12px;
+}
+.track:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: #eef2ff;
+}
+.track > b {
+  position: sticky;
+  left: 0;
+  width: 118px;
+  z-index: 2;
+  background: #eef2ff;
+  color: #312e81;
+  padding: 8px;
+}
+.track > div {
+  position: relative;
+  display: flex;
+}
+.track span,
+.track strong {
+  display: inline-block;
+  width: 192px;
+  border-right: 1px solid #ddd;
+}
+.track strong {
+  padding: 6px;
+}
+.track span {
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0 47px,
+    #eceffa 47px 48px
+  );
+}
+.track .today {
+  background-color: #dbeafe;
+}
+.track button {
+  position: absolute;
+  color: white;
+  border-radius: 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-align: left;
+  height: 47px;
+  padding: 4px;
+}
+#view-tools.expanded {
+  position: fixed;
+  inset: 0;
+  background: #f8fafc;
+  z-index: 85;
+  overflow: auto;
+  padding: 12px;
+}
+#irisDialog {
+  margin: auto;
+  width: min(92vw, 520px);
+  max-height: 85dvh;
+  padding: 14px;
+  border-radius: 16px;
+}
+#irisDialog::backdrop {
+  background: #0f172a88;
+}
+#view-tools pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.irisNight {
+  background: #eee;
+  filter: invert(0.91) hue-rotate(180deg);
+}
+.irisNight img {
+  filter: invert(1) hue-rotate(180deg);
+}
+.irisPrivate #sidebar,
+.irisPrivate body > header,
+.irisPrivate header > button,
+.irisPrivate #irisActionsPrivate,
+.irisPrivate [data-do="find"],
+.irisPrivate [data-do="alerts"],
+.irisPrivate #irisHome,
+.irisPrivate #dashboard-notifs,
+.irisPrivate #irisOps,
+.irisPrivate .page-view:not(#view-tools),
+.irisPrivate #bookingModal {
+  display: none !important;
+}
+#irisSafe {
+  display: none;
+}
+.irisPrivate #irisSafe {
+  display: flex;
+  margin-bottom: 8px;
+}
+#login-screen {
+  z-index: 500;
+}
+@media (max-width: 767px) {
+  body > header {
+    padding-inline: 10px !important;
+  }
+  body > header > button {
+    order: 5;
+  }
+  .irisTop {
+    gap: 0;
+  }
+  .irisTop .irisBtn {
+    padding: 8px;
+  }
+  .irisGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .irisPanel {
+    padding: 11px;
+  }
+  .irisFields .line {
+    font-size: 13px;
+  }
+  main input,
+  main select,
+  main textarea {
+    font-size: 16px !important;
+    min-width: 0;
+    max-width: 100%;
+  }
+  main > .custom-scroll {
+    padding-bottom: calc(52px + env(safe-area-inset-bottom));
+  }
+  #sidebar {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  #bookingModal > div {
+    max-height: 94dvh;
+    overflow: auto;
+  }
+}

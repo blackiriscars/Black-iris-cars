@@ -2,12 +2,14 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Portal</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
+
+<link rel="stylesheet" href="./admin-tools.css">
       
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
@@ -50,6 +52,8 @@
                 </button>
             </div>
             <div class="p-6 overflow-y-auto max-h-[70vh] custom-scroll space-y-4">
+
+<div id="irisDetail" class="text-sm"></div>
                 
                 <div class="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100">
                     <div class="h-10 w-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center">
@@ -161,9 +165,9 @@
     <header class="md:hidden h-16 bg-indigo-900 text-white flex items-center justify-between px-4 fixed top-0 w-full z-40 shadow-md">
         <div class="flex items-center gap-2">
             <i class="fas fa-shield-alt text-indigo-300"></i>
-            <span class="font-bold text-lg tracking-wide">AdminPanel</span>
+            <span class="font-bold text-lg tracking-wide">Black Iris</span>
         </div>
-        <button type="button" onclick="toggleMenu()" class="p-2 active:bg-indigo-800 rounded-lg transition-colors cursor-pointer z-50">
+        <button type="button" aria-label="Menu" onclick="toggleMenu()" class="p-2 active:bg-indigo-800 rounded-lg transition-colors cursor-pointer z-50">
             <i class="fas fa-bars text-xl"></i>
         </button>
     </header>
@@ -179,8 +183,8 @@
                 <li class="my-2 border-t border-indigo-800"></li>
                   
                 <li><button type="button" onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item active w-full flex items-center gap-3 px-6 py-4 hover:bg-indigo-800 transition-colors text-left cursor-pointer"><i class="fas fa-chart-line w-5 text-center"></i><span class="font-medium">Dashboard</span></button></li>
-                <li class="px-6 pt-4 pb-1 text-xs font-bold text-indigo-400 uppercase">Inventory</li>
-                <li><button type="button" onclick="showAllFleet()" id="nav-fleet" class="nav-item w-full flex items-center gap-3 px-6 py-4 hover:bg-indigo-800 transition-colors text-left cursor-pointer"><i class="fas fa-car w-5 text-center"></i><span class="font-medium">Fleet Inventory</span></button></li>
+                <li class="px-6 pt-4 pb-1 text-xs font-bold text-indigo-400 uppercase">Public catalogue</li>
+                <li><button type="button" onclick="showAllFleet()" id="nav-fleet" class="nav-item w-full flex items-center gap-3 px-6 py-4 hover:bg-indigo-800 transition-colors text-left cursor-pointer"><i class="fas fa-car w-5 text-center"></i><span class="font-medium">Catalogue inventory</span></button></li>
                 <li><button type="button" onclick="switchTab('add-car', true)" id="nav-add-car" class="nav-item w-full flex items-center gap-3 px-6 py-4 hover:bg-indigo-800 transition-colors text-left cursor-pointer"><i class="fas fa-plus-circle w-5 text-center"></i><span class="font-medium">Add New Car</span></button></li>
                   
                 <li class="px-6 pt-4 pb-1 text-xs font-bold text-indigo-400 uppercase">Operations</li>
@@ -227,10 +231,16 @@
 
         <div class="flex-1 overflow-y-auto overflow-x-hidden p-4 pt-20 md:p-8 md:pt-8 w-full custom-scroll">
               
+
+<div class="irisActions" id="irisSafe"><button class="irisBtn" data-do="go" data-id="plan">Planning</button><button class="irisBtn" data-do="go" data-id="available">Availability</button></div>
+<div id="view-tools" class="page-view irisFields hidden"></div>
+<dialog id="irisDialog"></dialog>
             <div id="view-dashboard" class="page-view animate-fade-in block space-y-6">
                 <h2 class="md:hidden text-2xl font-bold text-gray-800 mb-4">Dashboard Overview</h2>
+
+<div class="irisFields" id="irisOps">Loading reservations…</div><div class="irisFields" id="irisHome"></div><details><summary class="cursor-pointer font-bold">Public catalogue overview</summary>
                   
-                <div id="dashboard-notifs" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 shadow-sm animate-fade-in">
+                <div style="display:none" id="dashboard-notifs" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 shadow-sm animate-fade-in">
                     <h3 class="text-sm font-bold text-amber-800 mb-2 flex items-center gap-2"><i class="fas fa-bell text-amber-600"></i> Action Required</h3>
                     <ul id="dashboard-notif-list" class="space-y-1 text-sm text-amber-700 font-medium"></ul>
                 </div>
@@ -249,7 +259,9 @@
                         <button type="button" onclick="showAllFleet()" class="w-full sm:w-auto px-6 py-3 bg-white border border-gray-300 text-gray-700 font-medium rounded-lg shadow-sm active:bg-gray-50 hover:bg-gray-50 transition-colors cursor-pointer relative z-10">View Inventory</button>
                         <button type="button" onclick="switchTab('add-car', true)" class="w-full sm:w-auto px-6 py-3 bg-indigo-600 text-white font-medium rounded-lg shadow-md active:bg-indigo-700 hover:bg-indigo-700 transition-colors cursor-pointer relative z-10">Add Vehicle</button>
                     </div>
+
                 </div>
+</details>
             </div>
 
             <div id="view-fleet" class="page-view hidden space-y-4">
@@ -336,12 +348,12 @@
                       <input type="hidden" id="editMemoId">
                       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end min-w-0">
                          <div class="md:col-span-1 min-w-0">
-                            <label class="block text-xs font-bold text-indigo-600 mb-1 uppercase tracking-wide">Contract No. <span class="text-red-500">*</span></label>
-                            <input type="text" id="memoContract" class="w-full h-12 px-4 bg-gray-50 border border-indigo-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-gray-700 text-sm font-bold" placeholder="e.g. 2025-001" required>
+                            <label class="block text-xs font-bold text-indigo-600 mb-1 uppercase tracking-wide">Contract No. (optional)</label>
+                            <input type="text" id="memoContract" class="w-full h-12 px-4 bg-gray-50 border border-indigo-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-gray-700 text-sm font-bold" placeholder="e.g. 2025-001">
                         </div>
                          <div class="md:col-span-1 min-w-0">
                             <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wide">Car Name <span class="text-red-500">*</span></label>
-                            <input type="text" id="memoCar" class="w-full h-12 px-4 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-gray-700 text-sm font-medium" placeholder="e.g. Dacia Logan" required>
+<select id="irisCar" class="w-full h-12 border rounded-lg"></select><input type="hidden" id="memoCar"><small>Keep blank only for an unmatched old memo.</small>
                         </div>
                         <div class="md:col-span-1 min-w-0">
                             <label class="block text-xs font-bold text-blue-600 mb-1 uppercase tracking-wide">Departure <span class="text-red-500">*</span></label>
@@ -353,11 +365,11 @@
                         </div>
                         <div class="md:col-span-1 min-w-0">
                             <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wide">Daily Price (DH) <span class="text-red-500">*</span></label>
-                            <input type="number" step="any" id="memoPrice" class="w-full h-12 px-4 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-gray-700 text-sm font-medium" placeholder="0">
+                            <input type="number" step="any" id="memoPrice" min="0" class="w-full h-12 px-4 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-gray-700 text-sm font-medium" placeholder="0">
                         </div>
                         <div class="md:col-span-1 min-w-0">
                              <label class="block text-xs font-bold text-green-600 mb-1 uppercase tracking-wide">Amount Received (Advance)</label>
-                             <input type="number" step="any" id="memoReceived" class="w-full h-12 px-4 bg-gray-50 border border-green-200 rounded-lg focus:ring-2 focus:ring-green-500 outline-none transition-all text-gray-700 text-sm font-medium" placeholder="0">
+                             <input type="number" step="any" id="memoReceived" min="0" class="w-full h-12 px-4 bg-gray-50 border border-green-200 rounded-lg focus:ring-2 focus:ring-green-500 outline-none transition-all text-gray-700 text-sm font-medium" placeholder="0">
                         </div>
                         <div class="md:col-span-1 min-w-0">
                             <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wide">Client Name</label>
@@ -404,6 +416,14 @@
                             <input type="text" id="memoExtraReason" class="w-full h-12 px-4 bg-amber-50 border border-amber-200 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none transition-all text-gray-700 text-sm font-medium" placeholder="Why was the extra amount added?">
                         </div>
 
+<div class="irisFields md:col-span-3">
+<div class="irisGrid">
+<label>Agreed total incl. extras (DH)<input id="irisTotal" type="number" min="0" step="any"></label>
+<label>Telephone<input id="irisPhone" type="tel"></label>
+<label>Private notes<textarea id="irisNotes"></textarea></label></div>
+<label><input type="checkbox" id="irisRefund"> Deposit refunded</label>
+<strong id="irisBalance"></strong></div>
+
                         <div class="md:col-span-3 min-w-0 mt-4 flex gap-2">
                             <button type="button" onclick="resetMemoForm()" id="cancelMemoEdit" class="hidden w-1/3 h-12 bg-gray-200 text-gray-600 font-bold rounded-lg hover:bg-gray-300 transition text-sm">Cancel</button>
                             <button type="submit" id="memoSubmitBtn" class="flex-1 h-12 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition shadow-md flex items-center justify-center gap-2 text-sm"><i class="fas fa-plus"></i> Add Booking Memo</button>
@@ -417,6 +437,8 @@
                         <input type="text" id="bookingSearch" placeholder="Search by Contract, Car, Client, Agent, Deposit..." class="w-full pl-11 pr-4 h-12 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
                     </div>
                 </div>
+
+<div class="irisFields irisGrid mb-4"><select id="irisFilter"></select><select id="irisPaid"><option value="">All payments</option><option value="due">Unpaid / partial</option><option value="paid">Paid</option></select><label>On date<input id="irisDate" type="date"></label></div>
 
                 <div class="flex space-x-2 mb-4 border-b border-gray-200 overflow-x-auto no-scrollbar">
                     <button onclick="filterBookings('active')" id="tab-active" class="booking-tab whitespace-nowrap px-6 py-3 border-b-2 border-indigo-600 font-bold text-indigo-600 transition-colors">Active</button>
@@ -447,6 +469,8 @@
                             <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wide">Description</label>
                             <input type="text" id="serviceDesc" class="w-full h-12 px-4 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-gray-700 font-medium" placeholder="e.g. Pay Rent, Car Oil Change, Check to collect..." required>
                         </div>
+
+<div class="irisFields"><label>Vehicle or personal task<select id="irisTask"></select></label><label>Block for maintenance until (optional)<input id="irisUntil" type="datetime-local"></label></div>
                         <div class="md:col-span-1">
                             <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wide">Category</label>
                             <div class="relative">
@@ -511,6 +535,8 @@
                             <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wide">Expense Title</label>
                             <input type="text" id="expTitle" class="w-full h-12 px-4 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-gray-700 font-medium" placeholder="e.g. Office Rent, Electricity..." required>
                         </div>
+
+<label class="irisFields">Link vehicle (optional)<select id="irisExpense"></select></label>
                         <div>
                             <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wide">Amount (DH)</label>
                             <input type="number" step="any" id="expAmount" class="w-full h-12 px-4 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-gray-700 font-medium" placeholder="0" required>
@@ -744,6 +770,8 @@
         };
 
         function switchTab(tabName, shouldReset = false) {
+
+            if(tabName!=='tools') window.iris?.leave()
             const sidebar = document.getElementById('sidebar');
             const overlay = document.getElementById('mobileOverlay');
             if (!sidebar.classList.contains('-translate-x-full')) {
@@ -843,6 +871,8 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, collection, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
+        import {install,styleReport} from './admin-tools.js'
+
         const firebaseConfig = {
           apiKey: "AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs",
           authDomain: "black-iris-fleet-9c64e.firebaseapp.com",
@@ -870,11 +900,15 @@
         let allServices = [];
         let allExpenses = [];
         let allTransfers = [];
+
+        const iris=window.iris=install(db,()=>({bookings:allBookings,tasks:allServices,expenses:allExpenses}),renderBookings)
         
         onAuthStateChanged(auth, (user) => {
             const loginScreen = document.getElementById('login-screen');
             if (user) {
                 currentUser = user;
+
+                iris.init(user.uid).catch(e=>alert(e.message))
                 loginScreen.classList.add('hidden'); 
                 loadCars();
                 loadBookings();
@@ -882,6 +916,7 @@
                 loadExpenses();
                 loadTransfers();
             } else {
+                if(currentUser){iris.lock();location.reload();return}
                 currentUser = null;
                 loginScreen.classList.remove('hidden'); 
             }
@@ -904,7 +939,7 @@
 
         window.handleLogout = async function() {
             if(confirm("Are you sure you want to exit the admin panel?")) {
-                await signOut(auth);
+                iris.lock();await signOut(auth);
                 window.location.reload();
             }
         }
@@ -1091,6 +1126,8 @@
             onSnapshot(collection(db, bookingCollection), (snapshot) => {
                 allBookings = [];
                 snapshot.forEach(doc => allBookings.push({id: doc.id, ...doc.data()}));
+
+                iris.update('bookings').catch(e=>alert(e.message))
                 renderBookings();
                 updateGlobalNotifications();
                 // Also update Finance if open
@@ -1104,6 +1141,8 @@
             onSnapshot(collection(db, serviceCollection), (snapshot) => {
                 allServices = [];
                 snapshot.forEach(doc => allServices.push({id: doc.id, ...doc.data()}));
+
+                iris.update('tasks').catch(e=>alert(e.message))
                 renderServices();
                 updateGlobalNotifications();
             });
@@ -1113,6 +1152,8 @@
             onSnapshot(collection(db, expenseCollection), (snapshot) => {
                 allExpenses = [];
                 snapshot.forEach(doc => allExpenses.push({id: doc.id, ...doc.data()}));
+
+                iris.update().catch(e=>alert(e.message))
                 renderExpenses();
                 if(!document.getElementById('view-finance').classList.contains('hidden')) {
                     renderFinanceDashboard();
@@ -1215,7 +1256,7 @@
             
             try {
                 await addDoc(collection(db, expenseCollection), {
-                    title, amount, date, createdAt: serverTimestamp()
+                    vehicle: document.getElementById("irisExpense").value, title, amount, date, createdAt: serverTimestamp()
                 });
                 document.getElementById('expenseForm').reset();
                 document.getElementById('expDate').value = new Date().toISOString().split('T')[0];
@@ -1223,8 +1264,8 @@
         });
 
         window.deleteExpense = async function(id) {
-            if(confirm("Delete this expense record?")) {
-                await deleteDoc(doc(db, expenseCollection, id));
+            if(confirm("Move to the recycle bin for 30 days? This removes it from active records and reports.")) {
+                await iris.change(doc(db, expenseCollection, id),null).then(()=>closeBookingModal()).catch(e=>alert(e.message));
             }
         }
 
@@ -1280,8 +1321,8 @@
         });
 
         window.deleteTransfer = async function(id) {
-            if(confirm("Delete this transfer record?")) {
-                await deleteDoc(doc(db, transferCollection, id));
+            if(confirm("Move to the recycle bin for 30 days? This removes it from active records and reports.")) {
+                await iris.change(doc(db, transferCollection, id),null).then(()=>closeBookingModal()).catch(e=>alert(e.message));
             }
         }
 
@@ -1333,17 +1374,20 @@
             const btn = document.getElementById('serviceSubmitBtn');
 
             btn.innerText = 'Saving...';
+
+            const vehicle=document.getElementById('irisTask').value,until=document.getElementById('irisUntil').value;
+            if(until&&(!vehicle||until<=dueDate)){btn.innerText='Save';return alert('Select a vehicle and a later maintenance end.')}
             
             try {
                 const data = {
-                    description, dueDate, type, recurrence, 
+                    vehicle, until, description, dueDate, type, recurrence,
                     cost: cost ? Number(cost) : 0,
                     repeatLimit: repeatLimit ? Number(repeatLimit) : null,
                     updatedAt: serverTimestamp()
                 };
 
                 if(editId) {
-                    await updateDoc(doc(db, serviceCollection, editId), data);
+                    await iris.change(doc(db, serviceCollection, editId), data);
                     resetServiceForm();
                 } else {
                     data.status = 'pending';
@@ -1360,6 +1404,8 @@
             const task = allServices.find(s => s.id === id);
             if(!task) return;
 
+
+            document.getElementById('irisTask').value=task.vehicle||'';document.getElementById('irisUntil').value=task.until||''
             document.getElementById('editingServiceId').value = task.id;
             document.getElementById('serviceDesc').value = task.description;
             document.getElementById('serviceDate').value = task.dueDate;
@@ -1503,9 +1549,11 @@
                         if (task.recurrence === 'weekly') nextDue.setDate(nextDue.getDate() + 7);
                         if (task.recurrence === 'monthly') nextDue.setMonth(nextDue.getMonth() + 1);
                         if (task.recurrence === 'yearly') nextDue.setFullYear(nextDue.getFullYear() + 1);
-                        const nextDueISO = nextDue.toISOString().slice(0, 16); 
+                        const nextDueISO = iris.local(nextDue);
                         const newTaskRef = doc(collection(db, serviceCollection));
                         batch.set(newTaskRef, {
+
+                            vehicle:task.vehicle||'', until:task.until?iris.local(new Date(+nextDue+(new Date(task.until)-currentDue))):'',
                             description: task.description,
                             type: task.type || 'general',
                             recurrence: task.recurrence,
@@ -1523,8 +1571,8 @@
         }
 
         window.deleteService = async function(id) {
-            if(confirm("Permanently delete this task?")) {
-                await deleteDoc(doc(db, serviceCollection, id));
+            if(confirm("Move to the recycle bin for 30 days? This removes it from active records and reports.")) {
+                await iris.change(doc(db, serviceCollection, id),null).then(()=>closeBookingModal()).catch(e=>alert(e.message));
             }
         }
 
@@ -1627,8 +1675,10 @@
                 const monthName = engMonthsFull[startD.getMonth()];
                 
                 let marque = '';
+
+
                 let matricule = '';
-                if(item.carName) {
+                if(iris.identify(item)){marque=iris.model(iris.identify(item)); matricule=iris.plate(iris.identify(item))} else if(item.carName) {
                     const parts = item.carName.split(' ');
                     if(parts.length > 1) {
                         marque = parts[0];
@@ -1637,6 +1687,8 @@
                         matricule = item.carName;
                     }
                 }
+
+
 
                 const departStr = startD.toLocaleDateString('en-GB');
                 const retourStr = endD.toLocaleDateString('en-GB');
@@ -1708,6 +1760,8 @@
             worksheet.getColumn(3).width = 25; // Client
             worksheet.getColumn(12).width = 25; // Comments
 
+
+            styleReport(worksheet, items);
             // Final Output Download
             const buffer = await workbook.xlsx.writeBuffer();
             const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -1911,6 +1965,7 @@
         window.goToBooking = function(id, contract) {
             switchTab('bookings');
             const searchInput = document.getElementById('bookingSearch');
+            if(!contract){openBookingModal(id);return}
             if(contract) {
                 searchInput.value = contract;
                 renderBookings(); 
@@ -1949,14 +2004,16 @@
 
             let hasExactContractMatch = false;
             
-            const exactMatches = allBookings.filter(b => b.contractNumber && String(b.contractNumber).toLowerCase() === searchTerm);
+            const exactMatches = allBookings.filter(b=>iris.filter(b)).filter(b => b.contractNumber && String(b.contractNumber).toLowerCase() === searchTerm);
             
             if (exactMatches.length > 0) {
                  exactMatches.forEach(b => processBookingIntoList(b));
             } else {
                  allBookings.forEach(b => {
+
+                    if(!iris.filter(b))return;
                     const searchable = [
-                        b.carName, b.clientName, b.location, b.agent, 
+                        iris.plate(iris.identify(b)), b.carName, b.clientName, b.location, b.agent,
                         b.depositMethod, b.contractNumber
                     ].map(x => x ? String(x).toLowerCase() : '').join(' ');
 
@@ -2223,6 +2280,8 @@
             const item = allBookings.find(b => b.id === id);
             if(!item) return;
 
+            iris.modal(item)
+
             document.getElementById('modalCarName').innerText = item.carName;
             document.getElementById('modalContract').innerText = 'Contract #' + (item.contractNumber || '---');
             document.getElementById('modalClient').innerText = item.clientName || 'Unknown';
@@ -2236,20 +2295,20 @@
             document.getElementById('modalLocation').innerText = item.location || '---';
             document.getElementById('modalDeposit').innerText = item.depositAmount ? `${item.depositAmount} DH (${item.depositMethod})` : '---';
 
-            if(item.price) {
+            {
                 const diffTime = Math.abs(endD - startD);
                 let diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
                 if(diffDays < 1) diffDays = 1;
-                const totalVal = Number(item.price) * diffDays;
+                const totalVal = Number(item.price||0) * diffDays;
                 
                 const receivedVal = Number(item.amountReceived) || 0;
                 const extraVal = Number(item.extraAmount) || 0;
 
                 const totalWithExtra = totalVal + extraVal;
-                const receivedWithExtra = receivedVal + extraVal;
-                const restVal = totalWithExtra - receivedWithExtra;
+                const receivedWithExtra = item.restPaid ? totalWithExtra : receivedVal;
+                const restVal = Math.max(0,totalWithExtra - receivedWithExtra);
 
-                document.getElementById('modalPrice').innerText = item.price + ' DH';
+                document.getElementById('modalPrice').innerText = (item.price||0) + ' DH';
                 document.getElementById('modalDays').innerText = diffDays + ' Days';
                 document.getElementById('modalBase').innerText = Math.round(totalVal) + ' DH'; 
                 
@@ -2277,7 +2336,7 @@
 
         window.markReturned = async function(id) {
             if(confirm("Mark this car as returned? It will move to History.")) {
-                await updateDoc(doc(db, bookingCollection, id), { returned: true });
+                await iris.change(doc(db, bookingCollection, id), { returned: true, actualEnd:iris.now() }).catch(e=>alert(e.message));
             }
         }
 
@@ -2308,7 +2367,8 @@
             
             document.getElementById('cancelMemoEdit').classList.remove('hidden');
 
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            iris.edit(memo)
+
         };
 
         window.resetMemoForm = function() {
@@ -2325,6 +2385,9 @@
 
         document.getElementById('bookingMemoForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const submit=document.getElementById('memoSubmitBtn')
+            if(submit.disabled)return
+            submit.disabled=true
             const contractNumber = document.getElementById('memoContract').value;
             const carName = document.getElementById('memoCar').value;
             const clientName = document.getElementById('memoClient').value;
@@ -2353,20 +2416,22 @@
             };
 
             try {
+
+                if(!await iris.prepare(data,editId))return;
                 if (editId) {
-                    await updateDoc(doc(db, bookingCollection, editId), data);
+                    await iris.change(doc(db, bookingCollection, editId), data);
                 } else {
                     data.createdAt = serverTimestamp();
                     data.returned = false;
                     await addDoc(collection(db, bookingCollection), data);
                 }
                 resetMemoForm();
-            } catch(e) { alert("Error saving memo: " + e.message); }
+            } catch(e) { alert("Error saving memo: " + e.message); } finally {submit.disabled=false}
         });
 
         window.deleteMemo = async function(id) {
-            if(confirm("Delete this memo?")) {
-                await deleteDoc(doc(db, bookingCollection, id));
+            if(confirm("Move to the recycle bin for 30 days? This removes it from active records and reports.")) {
+                await iris.change(doc(db, bookingCollection, id),null).then(()=>closeBookingModal()).catch(e=>alert(e.message));
             }
         }
 
@@ -2374,7 +2439,7 @@
             if(confirm(status ? "Confirm you received the rest of the money?" : "Mark as unpaid?")) {
                 try {
                     const bookingRef = doc(db, bookingCollection, id);
-                    await updateDoc(bookingRef, { 
+                    await iris.change(bookingRef, {
                         restPaid: status,
                         restPaidAt: serverTimestamp() 
                     });
