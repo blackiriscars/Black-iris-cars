@@ -1,141 +1,3 @@
-.irisPanel,
-.irisBtn,
-.irisFields input:not([type="checkbox"]),
-.irisFields select,
-.irisFields textarea {
-  border: 1px solid #e0e4ef;
-  border-radius: 12px;
-  background: white;
-  color: #243153;
-  padding: 11px;
-  max-width: 100%;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.irisPanel {
-  padding: 16px;
-  margin: 12px 0;
-  box-shadow: 0 2px 5px #23346906;
-}
-.irisPanel h3,
-.irisFields h2 {
-  font-size: 17px;
-  font-weight: 750;
-  margin: 6px 0 10px;
-}
-.irisFields h2 {
-  font-size: 23px;
-}
-.irisFields label,
-.quiet {
-  display: block;
-  color: #52607a;
-  font-size: 13px;
-  margin: 8px 0;
-}
-.irisFields input:not([type="checkbox"]),
-.irisFields select,
-.irisFields textarea {
-  display: block;
-  width: 100%;
-  font-size: 16px;
-  margin-top: 4px;
-  min-height: 46px;
-  appearance: none;
-}
-.irisFields input[type="file"] {
-  white-space: normal;
-}
-.irisBtn {
-  font-size: 14px;
-  font-weight: 600;
-  min-height: 44px;
-  color: #4338ca;
-}
-.irisBtn:active,
-.irisBtn:hover {
-  background: #eef2ff;
-}
-.irisBtn.primary {
-  background: #4f46e5;
-  color: white;
-}
-.irisActions,
-.irisTop,
-.event {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-.irisActions {
-  flex-wrap: wrap;
-}
-.irisActions > * {
-  flex: 1 1 auto;
-}
-.irisActions input#anchor {
-  width: 156px;
-  flex: 1 0 140px;
-  margin: 0;
-}
-.irisTop .irisBtn {
-  background: transparent;
-  color: inherit;
-  border: 0;
-}
-.irisGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  gap: 8px;
-}
-.tile {
-  text-align: left;
-  font-size: 13px;
-  color: #64748b;
-}
-.tile strong {
-  display: block;
-  font-size: 19px;
-  color: #312e81;
-}
-.event {
-  border-top: 1px solid #edf0f7;
-}
-.event b {
-  color: #4f46e5;
-  min-width: 56px;
-}
-.line,
-.bar {
-  width: 100%;
-  text-align: left;
-  margin: 4px 0;
-  font-weight: 400;
-  color: #334155;
-}
-.line strong {
-  color: #312e81;
-}
-.free,
-.free strong {
-  background: #ecfdf5;
-  color: #047857;
-}
-.bar {
-  font-size: 13px;
-  border: 0;
-  padding: 5px;
-}
-.bar b {
-  float: right;
-}
-.bar i {
-  display: block;
-  height: 7px;
-  clear: both;
-  border-radius: 10px;
-  margin-top: 5px;
-}
 .timeline {
   overflow: auto;
   max-height: 72dvh;
@@ -153,15 +15,15 @@
   position: sticky;
   top: 0;
   z-index: 4;
-  background: #eef2ff;
+  background: #f0f5fa;
 }
 .track > b {
   position: sticky;
   left: 0;
   width: 118px;
   z-index: 2;
-  background: #eef2ff;
-  color: #312e81;
+  background: #f0f5fa;
+  color: #263e55;
   padding: 8px;
 }
 .track > div {
@@ -216,77 +78,1249 @@
 #irisDialog::backdrop {
   background: #0f172a88;
 }
-#view-tools pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+:root {
+  --navy: #14283e;
+  --slate: #536879;
+  --teal: #086d66;
+  --mint: #def2ed;
+  --bg: #f4f7f9;
+  --stroke: #dde6ec;
+  --clay: #a94824;
+  --card: 0 2px 5px #17355006;
+  --foot: env(safe-area-inset-bottom, 0px);
+  --head: env(safe-area-inset-top, 0px);
 }
-.irisNight {
-  background: #eee;
-  filter: invert(0.91) hue-rotate(180deg);
+body main,
+body main > .custom-scroll {
+  background: var(--bg);
+  color: var(--navy);
+  min-width: 0;
 }
-.irisNight img {
-  filter: invert(1) hue-rotate(180deg);
-}
-.irisPrivate #sidebar,
-.irisPrivate body > header,
-.irisPrivate header > button,
-.irisPrivate #irisActionsPrivate,
-.irisPrivate [data-do="find"],
-.irisPrivate [data-do="alerts"],
-.irisPrivate #irisHome,
-.irisPrivate #dashboard-notifs,
-.irisPrivate #irisOps,
-.irisPrivate .page-view:not(#view-tools),
-.irisPrivate #bookingModal {
+body [hidden] {
   display: none !important;
 }
-#irisSafe {
-  display: none;
+body button,
+body summary {
+  touch-action: manipulation;
+  cursor: pointer;
 }
-.irisPrivate #irisSafe {
+body button:focus-visible,
+body summary:focus-visible {
+  outline: 3px solid #38aca3;
+  outline-offset: -2px;
+}
+body button:active {
+  opacity: 0.76;
+}
+main > .custom-scroll {
+  overscroll-behavior: contain;
+  scroll-padding-top: 16px;
+}
+.page-view {
+  max-width: 1152px;
+  margin-inline: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#view-dashboard,
+#view-bookings,
+#view-tools:not(.expanded) {
+  max-width: 830px;
+}
+#view-tools:has(.timeline) {
+  max-width: none;
+}
+#view-tools.expanded {
+  padding: calc(12px + var(--head)) 12px calc(18px + var(--foot));
+  z-index: 99;
+}
+body #sidebar,
+body #sidebar > div,
+.phoneHeader {
+  background: var(--navy);
+  color: white;
+  border-color: #ffffff1f;
+}
+#sidebar {
+  padding-top: var(--head);
+  padding-bottom: var(--foot);
+}
+#sidebar nav {
+  padding: 12px 10px;
+}
+#sidebar .nav-item {
   display: flex;
-  margin-bottom: 8px;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  border: 0;
+  color: #e6eef6;
+  font-size: 15px;
+  font-weight: 500;
+  padding: 13px 12px;
+  min-height: 48px;
+  border-radius: 10px;
+  text-align: left;
+}
+#sidebar .nav-item:hover {
+  background: #203951;
+}
+#sidebar .nav-item.active {
+  background: #214c56;
+  color: #a4f0dc;
+  font-weight: 650;
+}
+#sidebar .nav-item i {
+  font-size: 16px;
+  width: 20px;
+  text-align: center;
+}
+.navGroup,
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+#sidebar .navGroup {
+  margin: 20px 12px 6px;
+  color: #97b0c6;
+}
+#sidebar .badge {
+  margin-left: auto;
+  background: #cceddc;
+  color: var(--navy);
+  font-size: 12px;
+  padding: 1px 7px;
+  border-radius: 12px;
+}
+#sidebar > div:last-child button {
+  background: #ffffff0f;
+  border: 1px solid #ffffff25;
+  box-shadow: none;
+}
+#mobileOverlay {
+  z-index: 45;
 }
 #login-screen {
   z-index: 500;
+  overflow: auto;
+  background: var(--navy);
+}
+#login-screen > div {
+  margin-block: auto;
+}
+#login-screen > div > div:first-child,
+body #bookingModal > div > div:first-child {
+  background: var(--navy);
+}
+#login-screen button[type="submit"],
+main button[type="submit"],
+#finance-controls button:first-child {
+  background: var(--teal);
+  color: white;
+  box-shadow: none;
+}
+body .phoneHeader,
+body #dock {
+  display: none;
+}
+.topBell {
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 21px;
+}
+.bell-count:not(:empty) {
+  position: absolute;
+  right: 3px;
+  top: 1px;
+  border-radius: 16px;
+  padding: 0 5px;
+  background: #ffd39b;
+  color: #693605;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 700;
+}
+body main > header {
+  box-shadow: none;
+  border-color: var(--stroke);
+}
+#desktopTitle {
+  font-size: 17px;
+}
+.irisBtn,
+.irisPanel,
+.reservation,
+.agenda,
+#paymentList,
+.setup,
+.debtRow {
+  background: #fff;
+  border: 1px solid var(--stroke);
+  border-radius: 15px;
+  color: var(--navy);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  box-shadow: var(--card);
+}
+.irisPanel,
+#paymentList {
+  padding: 18px;
+  margin: 14px 0;
+}
+.irisPanel h3,
+#searchMatches h3 {
+  font-weight: 700;
+  font-size: 16px;
+  margin: 5px 0 10px;
+}
+.irisBtn {
+  font-size: 14px;
+  min-height: 46px;
+  font-weight: 600;
+  padding: 10px 14px;
+  border-radius: 11px;
+  line-height: 1.4;
+}
+.irisBtn i {
+  margin-right: 5px;
+}
+.irisBtn.primary {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: white;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px #076b611c;
+}
+.irisBtn.danger {
+  color: #af332f;
+  background: #fff6f4;
+  border-color: #f3ded9;
+}
+.irisBtn.notice {
+  width: 100%;
+  margin: 14px 0 0;
+  color: #85421e;
+  background: #fff7eb;
+  border: 1px solid #f0dec3;
+  text-align: left;
+}
+.notice i:last-child {
+  float: right;
+  font-size: 12px;
+  padding-top: 4px;
+}
+.irisActions,
+.homeActions,
+.heroRow,
+.sectionTitle,
+.balanceHeading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.irisActions {
+  flex-wrap: wrap;
+}
+.irisActions > * {
+  flex: 1 1 auto;
+}
+#view-tools .irisActions input#anchor {
+  width: 140px;
+  flex: 1 0 132px;
+  margin: 0;
+}
+#view-tools .irisActions .irisBtn {
+  padding-inline: 10px;
+}
+.irisGrid,
+.reportPick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.irisFields label,
+.quiet {
+  color: var(--slate);
+  display: block;
+  font-size: 13px;
+  margin: 6px 0;
+  line-height: 1.5;
+}
+.irisFields label {
+  font-weight: 600;
+  min-width: 0;
+}
+.irisFields input:not([type="checkbox"]),
+.irisFields select,
+.irisFields textarea,
+#finance-controls select,
+#finance-controls input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  min-width: 0;
+  margin-top: 5px;
+  padding: 10px 12px;
+  max-width: 100%;
+  border: 1px solid #cedbe3;
+  border-radius: 11px;
+  background: white;
+  color: var(--navy);
+  font-size: 16px;
+  font-weight: 450;
+  appearance: none;
+}
+.irisFields select,
+#finance-controls select,
+#irisCar {
+  appearance: auto;
+}
+.irisFields input[type="file"] {
+  font-size: 14px;
+  padding: 8px;
+}
+.irisFields input[type="checkbox"] {
+  height: 19px;
+  width: 19px;
+  accent-color: var(--teal);
+  vertical-align: middle;
+}
+#view-tools h2,
+.sectionTitle h2,
+.heroRow h1,
+#finance-controls h2 {
+  color: var(--navy);
+  font-weight: 730;
+  font-size: clamp(21px, 4vw, 26px);
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+}
+#view-tools h2 {
+  margin-bottom: 18px;
+}
+.eyebrow {
+  color: var(--teal);
+  margin-bottom: 5px;
+}
+.heroRow {
+  margin: 4px 0 20px;
+}
+.homeActions {
+  margin-bottom: 20px;
+}
+.homeActions button {
+  flex: 1;
+  min-height: 48px;
+}
+.homeActions i {
+  color: var(--teal);
+  font-size: 16px;
+}
+.agenda {
+  padding: 12px 18px 2px;
+}
+.segment {
+  display: flex;
+  gap: 4px;
+  background: #e9eff3;
+  border-radius: 13px;
+  padding: 4px;
+}
+.segment button,
+.segment .irisBtn {
+  font-size: 14px;
+  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  line-height: 1.25;
+  padding: 6px 4px;
+  background: none;
+  border: 0;
+  color: #536675;
+  box-shadow: none;
+  border-radius: 10px;
+}
+.segment button.chosen,
+.segment button[aria-pressed="true"],
+#bookingTabs .booking-tab.border-indigo-600 {
+  background: white;
+  color: #075e56;
+  box-shadow: 0 1px 4px #192e461c;
+}
+#irisOps .event {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) auto;
+  gap: 14px;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  border-radius: 0;
+  border: 0;
+  padding: 18px 0;
+  box-shadow: none;
+  font-weight: 400;
+}
+#irisOps .event + .event {
+  border-top: 1px solid var(--stroke);
+}
+.clock b {
+  display: block;
+  font-size: 17px;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.clock small {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.75;
+  border-radius: 6px;
+  padding: 1px 7px;
+  margin-top: 4px;
+}
+.start {
+  background: var(--mint);
+  color: #085d53;
+}
+.end {
+  background: #e5edfd;
+  color: #2f558d;
+}
+.trip {
+  border-left: 1px solid var(--stroke);
+  padding-left: 13px;
+}
+.plateLabel,
+.clock,
+.trip,
+.rowInfo,
+.place,
+.tripDue small,
+.debtRow small,
+.plateLabel small {
+  display: block;
+}
+.plateLabel b {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+}
+.plateLabel small,
+.rowInfo,
+.place,
+.tripDue small,
+.debtRow small,
+.reservation .dates {
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.4;
+  color: var(--slate);
+  margin-top: 2px;
+}
+.place {
+  margin-top: 5px;
+  color: #344d5e;
+}
+.tripDue {
+  font-weight: 650;
+  font-size: 13px;
+  color: var(--clay);
+  text-align: right;
+  max-width: 88px;
+}
+.tripDue i {
+  color: #869aac;
+  font-size: 11px;
+}
+.noTrips,
+.emptyList {
+  text-align: center;
+  padding: 34px 12px;
+  font-size: 14px;
+  color: var(--slate);
+}
+.noTrips strong,
+.noTrips i {
+  display: block;
+}
+.noTrips strong {
+  font-size: 16px;
+  color: var(--navy);
+  margin: 9px 0 4px;
+}
+.noTrips i {
+  font-size: 26px;
+  color: var(--teal);
+}
+.setup {
+  margin: 14px 0;
+  padding: 0 14px;
+  font-size: 14px;
+  color: var(--slate);
+}
+.setup summary,
+#bookingTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--teal);
+  padding: 13px 0;
+  min-height: 46px;
+}
+.setup[open] {
+  padding-bottom: 13px;
+}
+#view-bookings #bookingEditor:not([open]) {
+  margin: 0;
+}
+#bookingEditor:not([open]):not(.hasDraft) summary {
+  display: none;
+}
+#bookingEditor[open] {
+  scroll-margin-block: 18px;
+}
+#bookingMemoForm label {
+  color: var(--slate);
+  text-transform: none;
+  font-size: 13px;
+}
+#bookingMemoForm input:disabled,
+#bookingMemoForm textarea:disabled {
+  background: #eef2f6;
+}
+#bookingMemoForm #irisBalance {
+  display: block;
+  color: var(--teal);
+  font-size: 15px;
+}
+#bookingSearch {
+  box-shadow: none;
+  border-color: var(--stroke);
+}
+#view-bookings #bookingFilters {
+  margin: 10px 0;
+}
+#bookingFilters .irisGrid {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+#searchMatches h3 {
+  margin-top: 20px;
+}
+#view-bookings .reservation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 5px 10px;
+  text-align: left;
+  padding: 15px;
+  width: 100%;
+  margin: 10px 0;
+}
+.reservation .amount {
+  font-weight: 650;
+  font-size: 13px;
+}
+.reservation .clientLine,
+.reservation .dates {
+  grid-column: 1/-1;
+  font-size: 14px;
+}
+.reservation .dates {
+  font-size: 13px;
+}
+.paid {
+  color: var(--teal);
+}
+.unpaid {
+  color: var(--clay);
+}
+.irisBtn.line,
+.irisBtn.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  margin: 6px 0;
+  font-weight: 450;
+  text-align: left;
+  padding: 13px;
+}
+.line .availabilityState {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--slate);
+  text-align: right;
+  max-width: 45%;
+}
+.line.free .availabilityState {
+  color: var(--teal);
+  background: var(--mint);
+  padding: 5px 9px;
+  border-radius: 20px;
+}
+.irisBtn.bar {
+  flex-wrap: wrap;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 10px 0;
+}
+.bar .meter {
+  width: 100%;
+  height: 6px;
+  background: #edf2f6;
+  border-radius: 6px;
+}
+.bar .meter i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+}
+.track .plateLabel b {
+  font-size: 12px;
+}
+.track .plateLabel small {
+  font-size: 11px;
+}
+.track > b .plateLabel {
+  width: auto;
+  height: auto;
+  background: none;
+  border: 0;
+}
+.track button {
+  line-height: 1.4;
+}
+#bookingModal > div {
+  max-height: calc(96dvh - var(--head) - var(--foot));
+  display: flex;
+  flex-direction: column;
+}
+#bookingModal > div > .custom-scroll {
+  min-height: 0;
+  max-height: none;
+  overscroll-behavior: contain;
+}
+#bookingModal > div > div:first-child {
+  padding: 17px 20px;
+}
+#bookingModal > div > div:first-child button {
+  height: 44px;
+  width: 44px;
+}
+#bookingModal #modalCarName .plateLabel b {
+  font-size: 20px;
+}
+#bookingModal #modalCarName .plateLabel small,
+#bookingModal #modalContract {
+  color: #d4e3ee;
+}
+#bookingModal #irisDetail {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#irisDetail .bookingActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#irisDetail .irisBtn {
+  padding: 6px;
+  min-height: 44px;
+}
+#irisDetail .danger {
+  grid-column: 2;
+}
+.setup summary,
+#bookingTitle {
+  list-style: none;
+}
+.setup summary::-webkit-details-marker,
+#bookingTitle::-webkit-details-marker {
+  display: none;
+}
+.setup summary::after,
+#bookingTitle::after {
+  content: "+";
+  float: right;
+  font-size: 18px;
+  line-height: 1;
+}
+.setup[open] summary::after,
+#bookingEditor[open] #bookingTitle::after {
+  content: "−";
+}
+.moreResults {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.planSpan {
+  margin: 14px 0;
+}
+.dateActions .irisBtn {
+  min-width: 44px;
+}
+.dateActions .irisBtn i {
+  margin: 0;
+}
+.dayList {
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  background: white;
+  overflow: hidden;
+  margin-top: 15px;
+}
+.dayRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.dayRow + .dayRow {
+  border-top: 1px solid var(--stroke);
+}
+.dayRow > div {
+  display: grid;
+  gap: 6px;
+  text-align: right;
+  font-size: 14px;
+  color: var(--slate);
+}
+.dayRow .slot,
+.dayRow .free {
+  background: var(--mint);
+  box-shadow: none;
+  border: none;
+  color: #0d5956;
+  text-align: left;
+  font-weight: 450;
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.dayRow .free {
+  background: white;
+  border: 1px solid var(--stroke);
+  font-weight: 600;
+  justify-self: end;
+}
+.dayRow .slot strong {
+  display: block;
+}
+.dayRow .slot.service {
+  background: #fff1db;
+  color: #814015;
+}
+.dayRow .slot.late {
+  background: #ffefed;
+  color: #9a342c;
+}
+.dayRow .slot.past {
+  background: #f2f5f8;
+  color: var(--slate);
+}
+#bookingModal > div > div:last-child {
+  padding: 8px 14px;
+}
+#bookingModal > div > div:last-child button {
+  min-height: 44px;
+}
+#bookingModal p,
+#irisDialog,
+#bookingModal span {
+  overflow-wrap: anywhere;
+}
+#finance-controls .grid > div {
+  min-width: 0;
+}
+#finance-controls.summaryOnly:not(:has(option[value="custom"]:checked))
+  .grid
+  > div:not(:first-child),
+#finance-controls.summaryOnly:not(:has(option[value="custom"]:checked))
+  > div
+  > div:last-child {
+  display: none;
+}
+#finance-controls.summaryOnly:not(:has(option[value="custom"]:checked))
+  .grid
+  > div:first-child {
+  grid-column: 1/-1;
+}
+#finance-controls.summaryOnly .grid > div:last-child,
+#finance-controls.summaryOnly button[onclick="exportExcel()"] {
+  display: none;
+}
+#finance-controls button[onclick="exportExcel()"] {
+  background: var(--navy);
+  box-shadow: none;
+}
+#paymentList {
+  margin-top: 14px;
+}
+.balanceHeading {
+  font-size: 15px;
+  font-weight: 600;
+}
+.balanceHeading b {
+  font-size: 19px;
+}
+.allDates {
+  color: var(--teal);
+  font-size: 14px;
+  min-height: 44px;
+  font-weight: 650;
+}
+.debtRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 12px;
+  border: none;
+  border-top: 1px solid var(--stroke);
+  box-shadow: none;
+  padding: 16px 0;
+  border-radius: 0;
+  font-size: 15px;
+}
+.debtRow strong {
+  flex: none;
+}
+.debtRow .plateLabel {
+  margin-top: 5px;
+}
+.debtRow .plateLabel b {
+  font-weight: 550;
+  font-size: 13px;
+}
+.reportClient {
+  font-size: 13px;
+  color: var(--slate);
+}
+#finance-table-body .plateLabel b {
+  font-size: 14px;
+}
+.catalogueStats button {
+  font-size: 13px;
+  background: white;
+  color: var(--teal);
+  margin: 4px;
+  padding: 10px;
+  border-radius: 10px;
+}
+#bookingModal .bg-indigo-100,
+#bookingModal .bg-blue-50 {
+  background: var(--mint);
+  color: var(--teal);
+  border-color: #c9e7df;
+}
+#bookingModal .bg-red-50 {
+  background: #edf3fa;
+  border-color: #dce7f2;
+}
+#bookingModal .text-red-500 {
+  color: #305983;
+}
+#bookingModal .text-blue-500,
+#modalTotalReceived {
+  color: var(--teal);
+}
+#modalRest {
+  color: var(--clay);
+}
+#view-service .service-tab.border-indigo-600 {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+#view-expenses .bg-indigo-50,
+#view-bank .bg-indigo-50 {
+  color: var(--slate);
+  border: none;
+  background: none;
+  padding: 0;
+}
+#serviceForm label,
+#expenseForm label,
+#transferForm label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--slate);
+  text-transform: none;
+}
+#view-service .service-list button,
+#expenses-list button,
+#transfers-list button {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--slate);
+}
+#view-service .service-list h4 {
+  white-space: normal;
+}
+.vehicleCaption {
+  font-weight: 600;
+  color: var(--teal);
+  display: block;
+  font-size: 13px;
+}
+#view-tools .dayRow .plateLabel small {
+  font-size: 12px;
+}
+@media (hover: hover) {
+  body .irisBtn:hover,
+  .reservation:hover,
+  .debtRow:hover,
+  .segment button:hover {
+    background: #eff8f6;
+    color: var(--teal);
+  }
+  body .irisBtn.primary:hover {
+    background: #095955;
+    color: white;
+  }
 }
 @media (max-width: 767px) {
-  body > header {
-    padding-inline: 10px !important;
+  body .phoneHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--head) 12px 0;
+    min-height: calc(58px + var(--head));
+    flex: none;
   }
-  body > header > button {
-    order: 5;
+  .phoneHeader button {
+    min-height: 44px;
+    min-width: 44px;
+    font-size: 19px;
   }
-  .irisTop {
-    gap: 0;
+  .phoneHeader button.wordmark {
+    font-size: 18px;
+    font-weight: 660;
+    letter-spacing: -0.045em;
   }
-  .irisTop .irisBtn {
-    padding: 8px;
+  .wordmark span {
+    color: #86d4c6;
   }
-  .irisGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  body main {
+    height: auto;
+    min-height: 0;
   }
-  .irisPanel {
-    padding: 11px;
+  body main > .custom-scroll {
+    padding: 18px 15px 30px;
   }
-  .irisFields .line {
-    font-size: 13px;
+  body #dock {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    flex: none;
+    background: white;
+    border-top: 1px solid var(--stroke);
+    padding: 6px 4px calc(5px + var(--foot));
   }
-  main input,
-  main select,
-  main textarea {
-    font-size: 16px !important;
+  #dock button.nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 11px;
+    height: 52px;
+    color: #586c7e;
+    border: 0;
+    background: none;
+    border-radius: 12px;
+    font-weight: 550;
+  }
+  #dock button.active {
+    background: #e4f3ef;
+    color: var(--teal);
+  }
+  #dock i {
+    font-size: 17px;
+  }
+  body main input,
+  body main select,
+  body main textarea,
+  body #loginForm input {
+    font-size: 16px;
     min-width: 0;
     max-width: 100%;
   }
-  main > .custom-scroll {
-    padding-bottom: calc(52px + env(safe-area-inset-bottom));
+  body main input[type="date"],
+  body main input[type="datetime-local"],
+  body main input[type="month"] {
+    display: block;
+    width: 100%;
+    -webkit-appearance: none;
+    min-width: 0;
+    text-align: left;
   }
-  #sidebar {
-    padding-bottom: env(safe-area-inset-bottom);
+  body main input::-webkit-date-and-time-value {
+    text-align: left;
   }
-  #bookingModal > div {
-    max-height: 94dvh;
-    overflow: auto;
+  .heroRow h1 {
+    font-size: 21px;
+  }
+  .heroRow .primary {
+    font-size: 14px;
+    padding: 10px 12px;
+  }
+  .agenda {
+    padding: 10px 12px 2px;
+  }
+  #irisOps .event {
+    grid-template-columns: 54px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .trip {
+    padding-left: 10px;
+  }
+  .page-view > button[onclick="switchTab('dashboard')"] {
+    display: none;
+  }
+  #view-bookings > .sectionTitle {
+    margin-top: 0;
+  }
+  .irisActions label {
+    min-width: 0;
+    width: 100%;
+  }
+  .irisGrid,
+  #bookingFilters .irisGrid {
+    grid-template-columns: 1fr;
+  }
+  #view-service .service-list > div {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  #view-service .service-list > div > div:last-child {
+    margin-left: auto;
+  }
+  #bookingModal {
+    padding: 10px;
+  }
+  #bookingModal > div > .custom-scroll {
+    padding: 14px;
+  }
+  #bookingModal > div > div:first-child {
+    padding: 12px 15px;
+  }
+  #bookingModal > div > .custom-scroll > div {
+    margin-top: 10px;
+  }
+  #bookingModal > div > .custom-scroll > #irisDetail {
+    margin: 0;
+  }
+  #bookingMemoForm > div.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px 8px;
+  }
+  #bookingMemoForm > div.grid > div {
+    grid-column: 1/-1;
+  }
+  #bookingMemoForm
+    > div.grid
+    > div:is(
+      :nth-child(5),
+      :nth-child(6),
+      :nth-child(7),
+      :nth-child(8),
+      :nth-child(10),
+      :nth-child(11),
+      :nth-child(12),
+      :nth-child(13)
+    ) {
+    grid-column: auto;
+  }
+  #bookingMemoForm input,
+  #bookingMemoForm select {
+    padding-inline: 9px;
+  }
+  #finance-controls {
+    gap: 12px;
+  }
+  #finance-controls .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  #finance-controls .grid > div:first-child {
+    order: -2;
+  }
+  #finance-controls .grid > div:last-child {
+    order: -1;
+  }
+  #finance-controls.summaryOnly .grid > div:first-child {
+    grid-column: 1/-1;
+  }
+  #finance-controls > div {
+    padding: 12px;
+    gap: 6px;
+  }
+  #finance-controls > div > div:last-child {
+    margin-top: 4px;
+  }
+  #finance-controls button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  #finance-controls select,
+  #finance-controls input {
+    padding: 8px;
+  }
+  #view-finance > #payments,
+  #view-finance > #finance-report-container,
+  #view-finance > #paymentList {
+    margin-top: 14px;
+  }
+  #finance-report-container {
+    padding: 16px;
+    min-height: 0;
+  }
+  #finance-report-container > .grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+  }
+  #finance-report-container > .grid > div:not(.hidden) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 9px 0;
+    background: white;
+  }
+  #finance-report-container > .grid h3 {
+    font-size: 18px;
+    line-height: 1.3;
+  }
+  #finance-report-container > .grid p {
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+    margin: 0;
+    color: var(--slate);
+  }
+  #finance-report-container table:has(#finance-table-body),
+  #finance-table-body {
+    min-width: 0;
+    display: block;
+    width: 100%;
+  }
+  #finance-report-container table:has(#finance-table-body) thead {
+    display: none;
+  }
+  #finance-table-body tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 12px 0;
+  }
+  #finance-table-body tr td {
+    padding: 0;
+    white-space: normal;
+    font-size: 13px;
+    text-align: left;
+  }
+  #finance-table-body td:nth-child(1) {
+    display: none;
+  }
+  #finance-table-body td:nth-child(2) {
+    grid-column: 1/3;
+  }
+  #finance-table-body td:nth-child(3) {
+    grid-column: 3/5;
+    text-align: right;
+  }
+  #finance-table-body td:nth-child(4) {
+    grid-column: 1/4;
+  }
+  #finance-table-body td:nth-child(5) {
+    text-align: right;
+  }
+  #finance-table-body td:nth-child(n + 6)::before {
+    display: block;
+    color: var(--slate);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  #finance-table-body td:nth-child(6)::before {
+    content: "Total";
+  }
+  #finance-table-body td:nth-child(7)::before {
+    content: "Paid";
+  }
+  #finance-table-body td:nth-child(8)::before {
+    content: "Extras";
+  }
+  #finance-table-body td:nth-child(9)::before {
+    content: "Due";
+  }
+  #finance-report-container .overflow-x-auto {
+    margin-bottom: 12px;
+  }
+  #finance-report-container table:has(#finance-expenses-body) {
+    min-width: 0;
+    width: 100%;
+    table-layout: fixed;
+  }
+  #finance-report-container table:has(#finance-expenses-body) :is(th, td) {
+    width: 30%;
+    padding: 10px 2px;
+  }
+  #finance-report-container
+    table:has(#finance-expenses-body)
+    :is(th, td):nth-child(2) {
+    width: 40%;
+  }
+  #view-tools.expanded {
+    max-width: none;
+  }
+  body .page-view > div.grid > * {
+    min-width: 0;
+  }
+  body #sidebar {
+    max-width: 88vw;
+  }
+}
+@media (max-width: 385px) {
+  #irisOps .event {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+  .tripDue {
+    grid-column: 2;
+    max-width: none;
+    text-align: left;
+    padding-left: 10px;
+  }
+  .tripDue small {
+    display: inline;
+  }
+  .tripDue:has(i) {
+    display: none;
+  }
+  .heroRow h1 {
+    font-size: 18px;
+  }
+  .heroRow .primary {
+    font-size: 13px;
+    padding: 10px;
+  }
+  #bookingTabs button {
+    font-size: 12px;
+  }
+  .irisBtn {
+    padding-inline: 9px;
   }
 }
