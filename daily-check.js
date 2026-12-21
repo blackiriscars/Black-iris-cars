@@ -1,142 +1,66 @@
-const admin = require("firebase-admin");
-
-// 1. Setup Firebase
-const serviceAccount = JSON.parse(process.env.FIREBASE_KEY);
-admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
-const db = admin.firestore();
-
-const NOTIFY_TOPIC = "black-iris-secure-09"; 
-
-async function checkAndNotify() {
-  const now = new Date();
-  // Server is UTC. Morocco is UTC+1. Add 1 hour.
-  const moroccoNow = new Date(now.getTime() + (3600 * 1000));
-  const currentHour = moroccoNow.getHours();
-  const todayStr = moroccoNow.toISOString().split('T')[0];
-
-  // Morning Report only at 9 AM
-  const isMorningReport = (currentHour === 9); 
-
-  console.log(`Time: ${moroccoNow.toISOString().slice(0,16).replace('T', ' ')}`);
-  
-  let messages = [];
-
-  try {
-    // ==========================================
-    // 1. CHECK BOOKINGS
-    // ==========================================
-    const bookingsSnap = await db.collection('admin_bookings').where('returned', '==', false).get();
-    
-    bookingsSnap.forEach(doc => {
-      const b = doc.data();
-      if (!b.start || !b.end) return;
-
-      const startTime = new Date(b.start);
-      const endTime = new Date(b.end);
-      const startDay = b.start.split('T')[0];
-      const endDay = b.end.split('T')[0];
-
-      // Calculate minutes until event
-      const minsUntilStart = (startTime - moroccoNow) / 60000;
-      const minsUntilEnd = (endTime - moroccoNow) / 60000;
-      
-      const timeStart = b.start.split('T')[1].slice(0,5);
-      const timeEnd = b.end.split('T')[1].slice(0,5);
-
-      // MORNING REPORT
-      if (isMorningReport) {
-        if (startDay === todayStr) messages.push(`📅 TODAY DEPARTURE: ${b.carName} at ${timeStart}`);
-        if (endDay === todayStr) messages.push(`📅 TODAY RETURN: ${b.carName} at ${timeEnd}`);
-      }
-
-      // --- LOGIC UPDATED FOR CLARITY ---
-      
-      // DEPARTURE CHECK (Window: -40 to +50)
-      if (minsUntilStart > -40 && minsUntilStart <= 50) {
-        let prefix;
-        if (minsUntilStart < 0) {
-            // It is in the past (0 to 40 mins ago)
-            prefix = "✅ DEPARTED RECENTLY (Check Active)"; 
-        } else if (minsUntilStart <= 15) {
-            // It is very close (0 to 15 mins away)
-            prefix = "🚨 GOING OUT NOW";
-        } else {
-            // It is a bit further (15 to 50 mins away)
-            prefix = "🚀 GOING OUT SOON";
-        }
-        messages.push(`${prefix}: ${b.carName} at ${timeStart}`);
-      }
-
-      // RETURN CHECK (Window: -40 to +50)
-      if (minsUntilEnd > -40 && minsUntilEnd <= 50) {
-        let prefix;
-        if (minsUntilEnd < 0) {
-            // It is in the past (Overdue)
-            prefix = "🚨 OVERDUE / RETURN NOW"; 
-        } else if (minsUntilEnd <= 15) {
-             // Very close
-            prefix = "🚨 RETURNING NOW";
-        } else {
-            prefix = "🏁 DUE BACK SOON";
-        }
-        messages.push(`${prefix}: ${b.carName} at ${timeEnd}`);
-      }
-    });
-
-    // ==========================================
-    // 2. CHECK TASKS
-    // ==========================================
-    const servicesSnap = await db.collection('service_memos').where('status', '!=', 'done').get();
-    const twoDaysInMs = 2 * 24 * 60 * 60 * 1000;
-    
-    servicesSnap.forEach(doc => {
-      const s = doc.data();
-      if (!s.dueDate) return;
-
-      const dueTime = new Date(s.dueDate);
-      const diff = dueTime - moroccoNow;
-      const minsUntilDue = diff / 60000;
-      
-      const timeStr = s.dueDate.split('T')[1].slice(0,5);
-      const dateStr = s.dueDate.split('T')[0];
-
-      // MORNING REPORT
-      if (isMorningReport && diff > 0 && diff <= twoDaysInMs) {
-         messages.push(`🛠️ MAINTENANCE DUE (${dateStr}): ${s.description}`);
-      }
-
-      // URGENT ALERT
-      if (minsUntilDue > -40 && minsUntilDue <= 50) {
-         let prefix = "⚠️ TASK DUE SOON";
-         if (minsUntilDue < 0) prefix = "🚨 TASK OVERDUE";
-         else if (minsUntilDue <= 15) prefix = "🚨 TASK DUE NOW";
-         
-         messages.push(`${prefix}: ${s.description} at ${timeStr}`);
-      }
-    });
-
-    // ==========================================
-    // 3. SEND NOTIFICATIONS
-    // ==========================================
-    const uniqueMessages = [...new Set(messages)];
-
-    if (uniqueMessages.length > 0) {
-      console.log(`Sending ${uniqueMessages.length} alerts.`);
-      for (const msg of uniqueMessages) {
-        await fetch(`https://ntfy.sh/${NOTIFY_TOPIC}`, {
-          method: 'POST',
-          body: msg,
-          headers: { 'Title': isMorningReport ? 'Black Iris Daily' : 'Black Iris Alert', 'Priority': 'high', 'Tags': 'car' }
-        });
-      }
-    } else {
-      console.log("No alerts.");
+const {createHash}=require('node:crypto');
+const topic = process.env.NTFY_TOPIC || "black-iris-secure-09"; 
+function plan(now, bookings, services) {
+  const day = now.toLocaleDateString('sv-SE');
+  const morning = now.getHours() >= 9 && now.getHours() < 12;
+  const alerts = new Map();
+  function add(id, kind, value, label, maintenance=false) {
+    if (!value) return;
+    const date = new Date(value);
+    if (!Number.isFinite(+date)) return;
+    const mins = (date-now)/60000;
+    const time = date.toTimeString().slice(0,5);
+    const dateKey = date.toLocaleDateString('sv-SE');
+    const detail = process.env.NTFY_TOPIC ? String(label||'').slice(0,120) : 'Check Admin';
+    function emit(stage, title) {
+      const key = createHash('sha256').update(JSON.stringify([id,kind,value,stage,stage==='daily'?day:''])).digest('hex');
+      alerts.set(key, {key, message:title+' '+kind+' '+dateKey+' '+time+' — '+detail});
     }
-
-  } catch (error) {
-    console.error("Error:", error);
-    process.exit(1);
+    if (mins > -40 && mins <= 50) {
+      emit(mins<0?'past':mins<=15?'now':'soon',mins<0?(kind==='Departure'?'Check departure':'Overdue'):mins<=15?'Now':'Soon');
+    } else if (morning && mins>50 && (maintenance?mins<=2880:dateKey===day)) emit('daily','Daily');
   }
+  for(const [id,b] of bookings) {
+    if(b.returned) continue;
+    add(id,'Departure',b.start,b.carName);
+    add(id,'Return',b.end,b.carName);
+  }
+  for(const [id,s] of services) if(s.status!=='done') add(id,'Maintenance',s.dueDate,s.description,true);
+  return [...alerts.values()];
 }
-
-checkAndNotify();
+async function send(message, post=fetch) {
+  const headers = {Title:'Black Iris Fleet',Priority:'high',Tags:'car'};
+  if(process.env.NTFY_TOKEN && process.env.NTFY_TOPIC) headers.Authorization='Bearer '+process.env.NTFY_TOKEN;
+  const response=await post('https://ntfy.sh/'+encodeURIComponent(topic),{
+    method:'POST',headers,body:message,redirect:'error',signal:AbortSignal.timeout(15000)
+  });
+  if(!response.ok) throw Error('ntfy HTTP '+response.status);
+  const receipt=await response.json();
+  if(!receipt.id || receipt.event!=='message') throw Error('Missing ntfy receipt');
+}
+async function run(){
+  const admin=require('firebase-admin');
+  const serviceAccount=JSON.parse(process.env.FIREBASE_KEY);
+  admin.initializeApp({credential:admin.credential.cert(serviceAccount)});
+  const db=admin.firestore();
+  const rows=async query=>(await query.get()).docs.map(d=>[d.id,d.data()]);
+  const bookings=await rows(db.collection('admin_bookings').where('returned','==',false));
+  const services=await rows(db.collection('service_memos').where('status','!=','done'));
+  const now=new Date();
+  const ref=db.collection('_fleet_notifications').doc('receipts');
+  const receipts=(await ref.get()).data()||{};
+  for(const k of Object.keys(receipts)) if(receipts[k]<Date.now()-4*86400000) delete receipts[k];
+  let failures=0, sent=0;
+  for(const {key,message} of plan(now,bookings,services)){
+    if(receipts[key]) continue;
+    try { await send(message); }
+    catch(e){console.error(/^ntfy HTTP \d+$/.test(e.message)?e.message:'Delivery unconfirmed');failures++;continue;}
+    receipts[key]=Date.now();
+    await ref.set(receipts);
+    sent++;
+  }
+  console.log('Fleet check complete. Confirmed deliveries:',sent);
+  if(failures) process.exitCode=1;
+}
+module.exports={plan,send};
+if(require.main===module) run().catch(e=>{console.error('Fleet check failed',Number.isInteger(e.code)?e.code:e.name);process.exitCode=1});

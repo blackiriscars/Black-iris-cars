@@ -2,6 +2,6 @@
   "name": "black-iris-automation",
   "version": "1.0.0",
   "dependencies": {
-    "firebase-admin": "^11.11.0"
+    "firebase-admin": "13.10.0"
   }
 }

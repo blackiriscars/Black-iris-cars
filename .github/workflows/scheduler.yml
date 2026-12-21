@@ -1,27 +1,35 @@
-name: Fleet Check (30m)
-
+name: Fleet reminders
 on:
   schedule:
-    # Runs at minute 0 and minute 30 of every hour
-    - cron: '0,30 * * * *'
-  workflow_dispatch: 
-
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['daily-check.js', '.github/workflows/scheduler.yml', 'package*.json']
+permissions:
+  contents: read
+concurrency:
+  group: fleet-reminders
+  cancel-in-progress: false
 jobs:
-  run-check:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TZ: Africa/Casablanca
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v3
-
-      - name: Setup Node
-        uses: actions/setup-node@v3
+      - uses: actions/checkout@v6
         with:
-          node-version: '20'
-
-      - name: Install Tools
-        run: npm install
-
-      - name: Run Script
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: node reminders.test.js
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check due reminders and verify ntfy receipts
         env:
           FIREBASE_KEY: ${{ secrets.FIREBASE_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
         run: node daily-check.js
