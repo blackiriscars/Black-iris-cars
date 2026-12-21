@@ -1,0 +1,39 @@
+name: Website checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Test reminders without sending
+        run: TZ=Africa/Casablanca node reminders.test.js
+      - name: Check page controls and local assets
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          import subprocess
+          class Page(HTMLParser):
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  ids.add(a.get('id'))
+                  url=urlsplit(a.get('src') or a.get('href') or '')
+                  if not url.netloc and not url.scheme and url.path and tag in ('script','link'):
+                      assert Path(url.path.lstrip('/')).is_file(),url.path
+          for file,required in [('index.html',['rental-form','pickup-date','return-date']),('available_cars.html',['results-container','filter-form']),('admin.html',['loginForm','login-screen'])]:
+              ids=set()
+              Page().feed(Path(file).read_text())
+              assert set(required)<=ids,file
+              print(file,'passed')
+          for file in ['data.js','admin-tools.js','daily-check.js']:
+              subprocess.run(['node','--check',file],check=True)
+          PY

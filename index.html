@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://i.postimg.cc">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@100;200;300;400;500;600;700;800;900&display=swap">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BLACK IRIS cars - Car Rental in Morocco</title>
@@ -14,8 +17,8 @@
     
     <link rel="prefetch" href="available_cars.html">
 
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="data.js"></script>
+    <script defer src="https://unpkg.com/lucide@latest"></script>
+    <script defer src="data.js"></script>
 
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-2Y2MG9ZZ46"></script>
     <script>
@@ -28,7 +31,7 @@
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@100;200;300;400;500;600;700;800;900&display=swap');
+        
         body { font-family: 'Poppins', sans-serif; background-color: #f3f4f6; transition: all 0.3s ease; }
         
         /* --- PRELOADER CSS --- */
@@ -454,8 +457,8 @@
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
 
-        // Preloader Logic using Window Load (Waits for heavy scripts)
-        window.addEventListener('load', () => {
+        // Show the page as soon as the document and deferred controls are ready.
+        document.addEventListener('DOMContentLoaded', () => {
             const preloader = document.getElementById('preloader');
             if(preloader) {
                 preloader.classList.add('preloader-hidden');
