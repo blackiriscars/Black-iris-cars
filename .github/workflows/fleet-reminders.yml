@@ -1,11 +1,11 @@
 name: Fleet reminders
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '0,15,30,45 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['daily-check.js', '.github/workflows/scheduler.yml', 'package*.json']
+    paths: ['daily-check.js', '.github/workflows/fleet-reminders.yml', 'package*.json']
 permissions:
   contents: read
 concurrency:

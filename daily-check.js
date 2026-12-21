@@ -1,32 +1,69 @@
 const {createHash}=require('node:crypto');
 const topic = process.env.NTFY_TOPIC || "black-iris-secure-09"; 
+// Only known model and task names go to the shared channel.
+function model(value) {
+  const match=String(value||'').match(/\b(?:Clio(?: [45])?|Sandero|Logan|P208|208|i10|i20|Duster|Tucson|Captur|Sportage|Picanto|Kangoo|Megane|Golf|Corolla|Yaris)\b/i);
+  if(!match) return 'Check Admin';
+  const m=match[0].toLowerCase();
+  if(/^p?208$/.test(m)) return 'Peugeot 208';
+  if(/^i[12]0$/.test(m)) return 'Hyundai '+m;
+  return m[0].toUpperCase()+m.slice(1);
+}
+function task(value) {
+  const type=/vidange|oil change/i.test(value)?'Oil change':
+    /pneu|tire|tyre/i.test(value)?'Tires':
+    /frein|brake/i.test(value)?'Brakes':'Maintenance';
+  return type+' — '+model(value);
+}
 function plan(now, bookings, services) {
-  const day = now.toLocaleDateString('sv-SE');
-  const morning = now.getHours() >= 9 && now.getHours() < 12;
-  const alerts = new Map();
-  function add(id, kind, value, label, maintenance=false) {
-    if (!value) return;
-    const date = new Date(value);
-    if (!Number.isFinite(+date)) return;
-    const mins = (date-now)/60000;
-    const time = date.toTimeString().slice(0,5);
-    const dateKey = date.toLocaleDateString('sv-SE');
-    const detail = process.env.NTFY_TOPIC ? String(label||'').slice(0,120) : 'Check Admin';
-    function emit(stage, title) {
-      const key = createHash('sha256').update(JSON.stringify([id,kind,value,stage,stage==='daily'?day:''])).digest('hex');
-      alerts.set(key, {key, message:title+' '+kind+' '+dateKey+' '+time+' — '+detail});
+  const local=d=>d.toLocaleDateString('sv-SE');
+  const day=local(now);
+  const morning=now.getHours()>=9 && now.getHours()<12;
+  const sections={Departure:[],Return:[],Maintenance:[]};
+  const alerts=[];
+  function add(id,kind,value,label) {
+    if(!value) return;
+    const date=new Date(value);
+    if(!Number.isFinite(+date)) return;
+    const mins=(date-now)/60000;
+    const time=date.toTimeString().slice(0,5);
+    const dateKey=local(date);
+    const service=kind==='Maintenance';
+    const detail=service?task(label):model(label);
+    if(morning && (service ? mins>=0 && mins<=2880 : dateKey===day)){
+      sections[kind].push((service?dateKey+' ':'')+time+' — '+detail);
     }
-    if (mins > -40 && mins <= 50) {
-      emit(mins<0?'past':mins<=15?'now':'soon',mins<0?(kind==='Departure'?'Check departure':'Overdue'):mins<=15?'Now':'Soon');
-    } else if (morning && mins>50 && (maintenance?mins<=2880:dateKey===day)) emit('daily','Daily');
+    if(mins<=-40 || mins>50) return;
+    const index=mins<0?2:mins<=15?1:0;
+    const stage=['soon','now','past'][index];
+    const title={
+      Departure:['Pickup soon','Pickup now','Check pickup'],
+      Return:['Return soon','Return now','Return overdue'],
+      Maintenance:['Maintenance soon','Maintenance now','Maintenance overdue']
+    }[kind][index];
+    const key=createHash('sha256').update(JSON.stringify([id,kind,value,stage,''])).digest('hex');
+    alerts.push({key,message:title+' — '+dateKey+' '+time+' — '+detail});
   }
-  for(const [id,b] of bookings) {
+  for(const [id,b] of bookings){
     if(b.returned) continue;
     add(id,'Departure',b.start,b.carName);
     add(id,'Return',b.end,b.carName);
   }
-  for(const [id,s] of services) if(s.status!=='done') add(id,'Maintenance',s.dueDate,s.description,true);
-  return [...alerts.values()];
+  for(const [id,s] of services) if(s.status!=='done')add(id,'Maintenance',s.dueDate,s.description);
+  if(morning){
+    function group(title,rows){
+      const lines=rows.sort().slice(0,12);
+      if(rows.length>12)lines.push('+'+(rows.length-12)+' more — Check Admin');
+      return title+' ('+rows.length+')\n'+(lines.join('\n')||'None');
+    }
+    const message=['☀️ BLACK IRIS — Daily Summary • '+day,
+      group('🚗 Pickups',sections.Departure),
+      group('🔑 Returns',sections.Return),
+      group('🔧 Maintenance within 48h',sections.Maintenance),
+      '✅ Have a great day!'].join('\n\n');
+    alerts.unshift({key:'daily-'+day,message});
+  }
+  return alerts;
 }
 async function send(message, post=fetch) {
   const headers = {Title:'Black Iris Fleet',Priority:'high',Tags:'car'};
