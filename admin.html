@@ -242,6 +242,15 @@
                     <h2 class="text-2xl font-bold text-gray-800" id="fleetTitle">Fleet Inventory</h2>
                     <div class="relative"><i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i><input type="text" id="searchInput" placeholder="Search cars..." class="w-full md:w-64 pl-10 pr-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none"></div>
                 </div>
+                <details class="bg-white rounded-xl border p-4">
+                    <summary class="font-bold text-indigo-700 cursor-pointer">Rental discounts · All cars</summary>
+                    <form id="fleetPricing" class="mt-3 max-w-lg space-y-3">
+                        <p class="text-sm text-gray-600">Set the first eligible day for each rate. Only the highest qualifying day tier applies. Use 0% to disable a tier.</p>
+                        <div id="discountRows"></div>
+                        <button disabled class="px-4 py-2 rounded-lg bg-indigo-600 text-white disabled:opacity-50">Save for all cars</button>
+                        <p class="text-sm" role="status" id="pricingStatus"></p>
+                    </form>
+                </details>
                 <div id="loading" class="py-12 text-center"><i class="fas fa-spinner fa-spin text-3xl text-indigo-600 mb-2"></i><p class="text-gray-500">Loading fleet...</p></div>
                 <div id="carsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 pb-20"></div>
             </div>
@@ -279,11 +288,6 @@
                             <div><label class="block text-sm font-bold text-gray-700 mb-2">Price/Day</label><input type="number" step="any" id="carPrice" required class="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="0"></div>
                             <div><label class="block text-sm font-bold text-gray-700 mb-2">Seats</label><input type="number" id="carSeats" value="5" class="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"></div>
                         </div>
-                        <fieldset class="rounded-lg border p-4">
-                            <legend class="font-bold text-sm">Public rental discounts</legend>
-                            <p class="text-sm text-gray-600">Enter 0% to disable a tier. The longest qualifying active tier applies.</p>
-                            <div id="discountRows"></div>
-                        </fieldset>
                         <div class="grid grid-cols-2 gap-4">
                             <div><label class="block text-sm font-bold text-gray-700 mb-2">Transmission</label><div class="relative"><select id="carTransmission" class="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg appearance-none focus:ring-2 focus:ring-indigo-500 outline-none"><option value="Automatic">Auto</option><option value="Manual">Manual</option></select><i class="fas fa-chevron-down absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"></i></div></div>
                             <div>
@@ -850,7 +854,7 @@
         }
     </script>
 
-    <script src="pricing.js"></script>
+    <script src="pricing.js?v=fleet3"></script>
     <script type="module">
         import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -958,10 +962,6 @@
             document.getElementById('carName').value = car.name;
             document.getElementById('carCategory').value = car.category;
             document.getElementById('carPrice').value = car.price;
-            (car.discounts ?? defaultDiscounts).forEach(({days, percent}, i) => {
-                document.getElementById('days' + i).value = days;
-                document.getElementById('percent' + i).value = percent;
-            });
             document.getElementById('carSeats').value = car.seats;
             document.getElementById('carTransmission').value = car.transmission;
             document.getElementById('carFuel').value = car.fuelType; 
@@ -990,6 +990,13 @@
                 if(loading) loading.classList.add('hidden');
                 carsData = [];
                 snapshot.forEach(doc => carsData.push({ id: doc.id, ...doc.data() }));
+                if (!pricingForm.dataset.editing) {
+                    fleetSchedule(carsData).forEach(({days, percent}, i) => {
+                        document.getElementById('days' + i).value = days;
+                        document.getElementById('percent' + i).value = percent;
+                    });
+                    pricingButton.disabled = !carsData.length;
+                }
                 carsData.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
                 updateStats();
                 renderCars(carsData);
@@ -1091,14 +1098,43 @@
             }));
         }
 
-        document.getElementById('addCarForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if(!currentUser) return;
+        const pricingForm = document.getElementById('fleetPricing');
+        const pricingButton = pricingForm.querySelector('button');
+        const pricingStatus = document.getElementById('pricingStatus');
+        pricingForm.oninput = () => {
+            pricingForm.dataset.editing = 'yes';
+            pricingStatus.textContent = 'Unsaved changes';
+        };
+        pricingForm.onsubmit = async event => {
+            event.preventDefault();
+            if (!currentUser || !carsData.length) return;
             const discounts = readDiscounts();
             if (discounts[1].days <= discounts[0].days) {
                 alert('The second minimum must be greater than the first.');
                 return;
             }
+            pricingButton.disabled = true;
+            pricingStatus.textContent = 'Saving…';
+            try {
+                const batch = writeBatch(db);
+                for (const car of carsData) {
+                    batch.update(doc(db, collectionPath, car.id), {fleetDiscounts: discounts});
+                }
+                await batch.commit();
+                if (JSON.stringify(readDiscounts()) === JSON.stringify(discounts)) {
+                    delete pricingForm.dataset.editing;
+                    pricingStatus.textContent = 'Saved for all cars.';
+                }
+            } catch (error) {
+                pricingStatus.textContent = 'Could not save discounts. ' + error.message;
+            } finally {
+                pricingButton.disabled = false;
+            }
+        };
+
+        document.getElementById('addCarForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if(!currentUser) return;
             const btn = document.getElementById('submitBtn');
             const originalText = btn.innerText;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
@@ -1113,7 +1149,6 @@
                     name: document.getElementById('carName').value,
                     sortOrder: newOrder,
                     category: document.getElementById('carCategory').value,
-                    discounts,
                     price: Number(document.getElementById('carPrice').value),
                     seats: Number(document.getElementById('carSeats').value),
                     transmission: document.getElementById('carTransmission').value,
@@ -1126,6 +1161,7 @@
 
                 if (editId) await updateDoc(doc(db, collectionPath, editId), carData);
                 else {
+                    carData.fleetDiscounts = fleetSchedule(carsData);
                     carData.createdAt = serverTimestamp();
                     await addDoc(collection(db, collectionPath), carData);
                 }

@@ -1,12 +1,16 @@
-// Preserve historical pricing for vehicles that have never been edited.
-const defaultDiscounts = [{days: 10, percent: 10}, {days: 25, percent: 16.66666666}];
+const defaultDiscounts = [{days: 11, percent: 5}, {days: 26, percent: 10}];
 
-function dailyRate(price, days, tiers = defaultDiscounts) {
+// All vehicles share one schedule, including newly added cars without saved settings.
+function fleetSchedule(cars) {
+    return cars.find(car => car.fleetDiscounts)?.fleetDiscounts ?? defaultDiscounts;
+}
+
+function rentalDiscount(days, tiers) {
     let percent = 0;
     for (const tier of tiers) {
         if (days >= tier.days && tier.percent > 0 && tier.percent < 100) {
             percent = tier.percent;
         }
     }
-    return Math.ceil(price * (1 - percent / 100));
+    return percent;
 }

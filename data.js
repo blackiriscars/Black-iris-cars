@@ -140,7 +140,7 @@ const translations = {
 
 // Use the option value for storage. Also recognize previously saved English labels.
 const pickupLabels = {
-    "Black Iris Cars AGENCE (Temara)": {"en": "Black Iris Cars AGENCE (Temara)", "fr": "Agence Black Iris Cars (Témara)", "ar": "وكالة بلاك إيريس كارز (تمارة)"},
+    "Black Iris Cars AGENCE (Rabat)": {"en": "Black Iris Cars AGENCE (Rabat)", "fr": "Agence Black Iris Cars (Rabat)", "ar": "وكالة بلاك إيريس كارز (الرباط)"},
     "Casablanca Airport": {"en": "Casablanca Mohammed V Airport (CMN)", "fr": "Aéroport Mohammed V de Casablanca (CMN)", "ar": "مطار محمد الخامس بالدار البيضاء (CMN)"},
     "Marrakech Airport": {"en": "Marrakech Menara Airport (RAK)", "fr": "Aéroport Marrakech-Ménara (RAK)", "ar": "مطار مراكش المنارة (RAK)"},
     "Rabat Airport": {"en": "Rabat–Salé Airport (RBA)", "fr": "Aéroport Rabat-Salé (RBA)", "ar": "مطار الرباط سلا (RBA)"},
@@ -153,16 +153,14 @@ const pickupLabels = {
     "Fes": {"en": "Fes", "fr": "Fès", "ar": "فاس"},
     "Meknes": {"en": "Meknes", "fr": "Meknès", "ar": "مكناس"},
     "Sale": {"en": "Sale", "fr": "Salé", "ar": "سلا"},
-    "Essaouira": {"en": "Essaouira", "fr": "Essaouira", "ar": "الصويرة"},
-    "Kenitra": {"en": "Kenitra", "fr": "Kénitra", "ar": "القنيطرة"},
     "Temara": {"en": "Temara", "fr": "Témara", "ar": "تمارة"},
-    "Tetouan": {"en": "Tetouan", "fr": "Tétouan", "ar": "تطوان"},
 };
 for (const [value, labels] of Object.entries(pickupLabels)) {
     for (const lang of Object.keys(labels)) translations[lang]['pickup-' + value] = labels[lang];
 }
 
 function pickupLabel(value, lang) {
+    if (value === 'Black Iris Cars AGENCE (Temara)') value = 'Black Iris Cars AGENCE (Rabat)';
     const labels = Object.values(pickupLabels).find(item => item.en === value);
     return translations[lang]['pickup-' + value] || labels?.[lang] || value;
 }

@@ -11,7 +11,7 @@
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="data.js?v=pickup2"></script>
+    <script defer src="data.js?v=pickup3"></script>
 
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-2Y2MG9ZZ46"></script>
     <script>
@@ -233,7 +233,7 @@
                 <p id="modal-car-desc" class="text-gray-600 border-t border-gray-100 pt-4" data-i18n="modal-car-desc"></p>
             </div>
             <div class="flex justify-between items-center mt-6 pt-4 border-t">
-                <span class="text-2xl font-extrabold text-primary-dark"><span id="modal-car-price"></span> <span class="text-base font-normal text-gray-500" data-i18n="car-day">/ day</span></span>
+                <span class="text-2xl font-extrabold text-primary-dark"><span id="modal-discount"></span> <span id="modal-car-price"></span> <span class="text-base font-normal text-gray-500" data-i18n="car-day">/ day</span></span>
                 <button id="modal-book-button" class="accent-blue text-white font-semibold py-2 px-6 rounded-lg hover:accent-blue-dark transition shadow-md" data-i18n="btn-book-now">Book Now</button>
             </div>
             
@@ -249,7 +249,7 @@
         </div>
     </div>
 
-    <script src="pricing.js"></script>
+    <script src="pricing.js?v=fleet3"></script>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getFirestore, collection, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -374,7 +374,7 @@
                     allCars.push({ 
                         id: doc.id,
                         name: d.name || 'Unknown Car',
-                        discounts: d.discounts,
+                        fleetDiscounts: d.fleetDiscounts,
                         price: Number(d.price) || 0,
                         img: d.imageUrl || 'https://placehold.co/600x400?text=No+Image',
                         type: d.category || 'Sedan', 
@@ -436,7 +436,21 @@
             const selectedTypes = Array.from(document.querySelectorAll('#type-filters input:checked')).map(c => c.value);
             const selectedFuels = Array.from(document.querySelectorAll('#fuel-filters input:checked')).map(c => c.value);
 
-            let filteredCars = allCars.filter(car => {
+            // 1. Calculate Duration
+            let diffDays = 0;
+            if (rentalPickupDate && rentalReturnDate) {
+                const start = new Date(rentalPickupDate);
+                const end = new Date(rentalReturnDate);
+                const diffTime = end - start;
+                diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                if (diffDays < 1) diffDays = 1;
+            }
+
+            const discount = rentalDiscount(diffDays, fleetSchedule(allCars));
+            const pricedCars = allCars.map(car => ({
+                ...car, price: Math.round(car.price * (100 - discount)) / 100
+            }));
+            let filteredCars = pricedCars.filter(car => {
                 let comparePrice = car.price; 
                 if (currentCurrency !== 'DH') comparePrice = Number(calculatePrice(car.price).price);
                 if (comparePrice > sliderValue) return false;
@@ -478,19 +492,10 @@
                 paginationContainer.classList.add('hidden');
             }
 
+            const badge = discount ? `<span dir="ltr" class="inline-block bg-green-100 text-green-800 font-bold rounded-lg px-2 py-1 text-sm">−${discount}%</span>` : '';
             visibleCars.forEach(car => {
                 
-                // 1. Calculate Duration
-                let diffDays = 0;
-                if (rentalPickupDate && rentalReturnDate) {
-                    const start = new Date(rentalPickupDate);
-                    const end = new Date(rentalReturnDate);
-                    const diffTime = end - start;
-                    diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                    if (diffDays < 1) diffDays = 1;
-                }
-
-                const baseDailyPrice = dailyRate(car.price, diffDays, car.discounts);
+                const baseDailyPrice = car.price;
 
                 // 4. Formatting
                 const { price, symbol } = calculatePrice(baseDailyPrice);
@@ -499,7 +504,7 @@
                 // 5. Total Price Display
                 let totalPriceHTML = '';
                 if (diffDays > 0) {
-                     const total = baseDailyPrice * diffDays;
+                     const total = Math.round(baseDailyPrice * diffDays * 100) / 100;
                      const { price: totalPrice, symbol: totalSymbol } = calculatePrice(total);
                      const forLabel = getTranslation('for-text');
                      const daysLabel = getTranslation('days-text');
@@ -523,7 +528,7 @@
                     <div class="p-6 flex flex-col justify-between flex-grow">
                         <div>
                             <div class="flex justify-between items-start mb-2"><h3 class="text-xl font-bold text-gray-900 leading-tight">${car.name}</h3></div>
-                            ${totalPriceHTML ? totalPriceHTML : ''}
+                            ${badge} ${totalPriceHTML}
                             
                             <div class="grid grid-cols-2 gap-y-2 gap-x-4 text-sm text-gray-600 mb-4 mt-3">
                                 <div class="flex items-center"><i data-lucide="${car.transmission.toLowerCase() === 'automatic' ? 'zap' : 'gauge'}" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${getTranslation(car.transmission.toLowerCase())}</span></div>
@@ -541,7 +546,10 @@
                         </div>
                     </div>
                 `;
-                carCard.addEventListener('click', () => window.openModal(car.name, carPriceString, car.img, car.transmission, car.seats, car.color, car.desc));
+                carCard.addEventListener('click', () => {
+                    document.getElementById('modal-discount').innerHTML = badge;
+                    window.openModal(car.name, carPriceString, car.img, car.transmission, car.seats, car.color, car.desc);
+                });
                 resultsContainer.appendChild(carCard);
             });
             lucide.createIcons();
