@@ -15,10 +15,12 @@ function task(value) {
     /frein|brake/i.test(value)?'Brakes':'Maintenance';
   return type+' — '+model(value);
 }
-function plan(now, bookings, services) {
+function plan(now, bookings, services, lastCheck=+now) {
+  const since=Math.max(lastCheck,+now-86400000);
+  const noon=new Date(now).setHours(12,0,0,0);
   const local=d=>d.toLocaleDateString('sv-SE');
   const day=local(now);
-  const morning=now.getHours()>=9 && now.getHours()<12;
+  const morning=now.getHours()>=9 && (now.getHours()<12 || since<noon);
   const sections={Departure:[],Return:[],Maintenance:[]};
   const alerts=[];
   function add(id,kind,value,label) {
@@ -33,7 +35,8 @@ function plan(now, bookings, services) {
     if(morning && (service ? mins>=0 && mins<=2880 : dateKey===day)){
       sections[kind].push((service?dateKey+' ':'')+time+' — '+detail);
     }
-    if(mins<=-40 || mins>50) return;
+    // Recover missed events after a delayed scheduled run, using the same past receipt.
+    if(mins>50 || (mins<=-40 && +date<since)) return;
     const index=mins<0?2:mins<=15?1:0;
     const stage=['soon','now','past'][index];
     const title={
@@ -88,7 +91,7 @@ async function run(){
   const receipts=(await ref.get()).data()||{};
   for(const k of Object.keys(receipts)) if(receipts[k]<Date.now()-4*86400000) delete receipts[k];
   let failures=0, sent=0;
-  for(const {key,message} of plan(now,bookings,services)){
+  for(const {key,message} of plan(now,bookings,services,receipts.lastCheck)){
     if(receipts[key]) continue;
     try { await send(message); }
     catch(e){console.error(/^ntfy HTTP \d+$/.test(e.message)?e.message:'Delivery unconfirmed');failures++;continue;}
@@ -98,6 +101,7 @@ async function run(){
   }
   console.log('Fleet check complete. Confirmed deliveries:',sent);
   if(failures) process.exitCode=1;
+  else await ref.set({...receipts,lastCheck:+now});
 }
 module.exports={plan,send};
 if(require.main===module) run().catch(e=>{console.error('Fleet check failed',Number.isInteger(e.code)?e.code:e.name);process.exitCode=1});
