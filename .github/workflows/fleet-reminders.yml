@@ -1,7 +1,7 @@
 name: Fleet reminders
 on:
   schedule:
-    - cron: '0,30 * * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
