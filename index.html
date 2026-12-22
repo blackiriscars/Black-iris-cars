@@ -414,7 +414,7 @@
                     <div class="flex items-center ltr:justify-start"><i data-lucide="car" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span id="modal-transmission" class="font-semibold"></span></div>
                     <div class="flex items-center ltr:justify-start"><i data-lucide="users" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span id="modal-seats-value" class="font-semibold"></span> <span data-i18n="car-seats-label-spaced"> Seats</span></div>
                     <div class="flex items-center ltr:justify-start"><i data-lucide="snowflake" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span data-i18n="modal-ac-label-short">A/C</span></div>
-                    <div class="flex items-center ltr:justify-start"><i data-lucide="paint-bucket" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span id="modal-color" class="font-semibold"></span></div>
+                    <div class="flex items-center ltr:justify-start"><i data-lucide="fuel" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span id="modal-fuel" class="font-semibold"></span></div>
                 </div>
                 <p id="modal-car-desc" class="text-gray-600 border-t border-gray-100 pt-4" data-i18n="modal-car-desc"></p>
             </div>
@@ -588,12 +588,12 @@
                             price: Number(data.price),
                             seats: data.seats || 5,
                             transmission: (data.transmission || 'Manual').toLowerCase(),
-                            color: data.color || 'Standard',
                             desc: data.description || data.desc || ''
                         };
                         
                         const transmissionText = getTranslation(car.transmission);
                         const { price, symbol } = calculatePrice(car.price);
+                        const fuelLabel = car.fuel === 'Petrol' ? 'Essence' : car.fuel;
                         const carPriceString = `${symbol}${price}${currentCurrency === 'DH' ? ' DH' : ''}`;
 
                         // Hide 9th item on mobile
@@ -618,7 +618,7 @@
                                     </div>
                                     <div class="grid grid-cols-2 gap-y-1 gap-x-2 text-xs text-gray-600 mb-2 mt-1">
                                         <div class="flex items-center"><i data-lucide="${car.transmission === 'automatic' ? 'zap' : 'gauge'}" class="w-3 h-3 text-accent-blue mr-1"></i> <span data-i18n="${car.transmission}">${transmissionText}</span></div>
-                                        <div class="flex items-center"><i data-lucide="fuel" class="w-3 h-3 text-accent-blue mr-1"></i> <span>${car.fuel}</span></div>
+                                        <div class="flex items-center"><i data-lucide="fuel" class="w-3 h-3 text-accent-blue mr-1"></i> <span>${fuelLabel}</span></div>
                                     </div>
                                 </div>
                                 <div class="flex justify-between items-center border-t border-gray-100 pt-2 mt-auto">
@@ -630,7 +630,7 @@
                                 </div>
                             </div>
                         `;
-                        carCard.addEventListener('click', () => openModal(car.name, carPriceString, car.img, transmissionText, car.seats, car.color, car.desc));
+                        carCard.addEventListener('click', () => openModal(car.name, carPriceString, car.img, transmissionText, car.seats, fuelLabel, car.desc));
                         container.appendChild(carCard);
                         index++;
                     });
@@ -655,7 +655,7 @@
             }
 
             // --- Modal Logic ---
-            window.openModal = function(carName, carPriceWithSymbol, carImg, carTrans, carSeats, carColor, carDesc) {
+            window.openModal = function(carName, carPriceWithSymbol, carImg, carTrans, carSeats, carFuel, carDesc) {
                 const dict = translations[currentLang];
                 let whatsappMessage, emailSubject, emailBody;
 
@@ -663,7 +663,7 @@
                 document.getElementById('modal-car-image').src = carImg;
                 document.getElementById('modal-transmission').textContent = carTrans;
                 document.getElementById('modal-seats-value').textContent = carSeats;
-                document.getElementById('modal-color').textContent = carColor;
+                document.getElementById('modal-fuel').textContent = carFuel;
                 document.getElementById('modal-car-desc').textContent = carDesc;
                 document.getElementById('modal-car-price').textContent = carPriceWithSymbol;
                 

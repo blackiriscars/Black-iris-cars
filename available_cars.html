@@ -228,7 +228,7 @@
                     <div class="flex items-center ltr:justify-start"><i data-lucide="car" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span id="modal-transmission" class="font-semibold"></span></div>
                     <div class="flex items-center ltr:justify-start"><i data-lucide="users" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span id="modal-seats-value" class="font-semibold"></span> <span data-i18n="car-seats-label-spaced"> Seats</span></div>
                     <div class="flex items-center ltr:justify-start"><i data-lucide="snowflake" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span data-i18n="modal-ac-label-short">A/C</span></div>
-                    <div class="flex items-center ltr:justify-start"><i data-lucide="paint-bucket" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span id="modal-color" class="font-semibold"></span></div>
+                    <div class="flex items-center ltr:justify-start"><i data-lucide="fuel" class="w-4 h-4 ltr:mr-2 text-accent-blue"></i> <span id="modal-fuel" class="font-semibold"></span></div>
                 </div>
                 <p id="modal-car-desc" class="text-gray-600 border-t border-gray-100 pt-4" data-i18n="modal-car-desc"></p>
             </div>
@@ -378,10 +378,9 @@
                         price: Number(d.price) || 0,
                         img: d.imageUrl || 'https://placehold.co/600x400?text=No+Image',
                         type: d.category || 'Sedan', 
-                        fuel: d.fuelType || 'Diesel',
+                        fuel: d.fuelType || d.fuel || 'Diesel',
                         transmission: d.transmission || 'Manual',
                         desc: d.description || '',
-                        color: d.color || 'Standard',
                         seats: d.seats || 5,
                         sortOrder: d.sortOrder || 999 // fallback
                     });
@@ -499,6 +498,7 @@
 
                 // 4. Formatting
                 const { price, symbol } = calculatePrice(baseDailyPrice);
+                const fuelLabel = car.fuel === 'Petrol' ? 'Essence' : car.fuel;
                 const carPriceString = `${symbol}${price}${currentCurrency === 'DH' ? ' DH' : ''}`;
                 
                 // 5. Total Price Display
@@ -532,7 +532,7 @@
                             
                             <div class="grid grid-cols-2 gap-y-2 gap-x-4 text-sm text-gray-600 mb-4 mt-3">
                                 <div class="flex items-center"><i data-lucide="${car.transmission.toLowerCase() === 'automatic' ? 'zap' : 'gauge'}" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${getTranslation(car.transmission.toLowerCase())}</span></div>
-                                <div class="flex items-center"><i data-lucide="fuel" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${car.fuel}</span></div>
+                                <div class="flex items-center"><i data-lucide="fuel" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${fuelLabel}</span></div>
                                 <div class="flex items-center"><i data-lucide="users" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${car.seats} Seats</span></div>
                                 <div class="flex items-center"><i data-lucide="snowflake" class="w-4 h-4 text-accent-blue mr-2"></i> <span>A/C</span></div>
                             </div>
@@ -548,7 +548,7 @@
                 `;
                 carCard.addEventListener('click', () => {
                     document.getElementById('modal-discount').innerHTML = badge;
-                    window.openModal(car.name, carPriceString, car.img, car.transmission, car.seats, car.color, car.desc);
+                    window.openModal(car.name, carPriceString, car.img, car.transmission, car.seats, fuelLabel, car.desc);
                 });
                 resultsContainer.appendChild(carCard);
             });
@@ -556,13 +556,13 @@
         }
 
         // --- 4. MODAL ---
-        window.openModal = function(carName, carPriceWithSymbol, carImg, carTrans, carSeats, carColor, carDesc) {
+        window.openModal = function(carName, carPriceWithSymbol, carImg, carTrans, carSeats, carFuel, carDesc) {
             const dict = translations[currentLang];
             document.getElementById('modal-car-name').textContent = carName;
             document.getElementById('modal-car-image').src = carImg;
             document.getElementById('modal-transmission').textContent = carTrans;
             document.getElementById('modal-seats-value').textContent = carSeats;
-            document.getElementById('modal-color').textContent = carColor;
+            document.getElementById('modal-fuel').textContent = carFuel;
             document.getElementById('modal-car-desc').textContent = carDesc;
             document.getElementById('modal-car-price').textContent = carPriceWithSymbol;
             
