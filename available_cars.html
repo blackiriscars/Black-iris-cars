@@ -11,7 +11,7 @@
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="data.js"></script>
+    <script defer src="data.js?v=pickup2"></script>
 
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-2Y2MG9ZZ46"></script>
     <script>
@@ -211,7 +211,7 @@
                 </div>
             </div>
             <div class="text-center text-sm text-gray-500 pt-4">
-                © <span data-i18n="copy-right">2024 BLACK IRIS cars. All rights reserved.</span>
+                © <span data-i18n="copy-right">BLACK IRIS cars. All rights reserved.</span>
             </div>
         </div>
     </footer>
@@ -233,7 +233,7 @@
                 <p id="modal-car-desc" class="text-gray-600 border-t border-gray-100 pt-4" data-i18n="modal-car-desc"></p>
             </div>
             <div class="flex justify-between items-center mt-6 pt-4 border-t">
-                <span class="text-2xl font-extrabold text-primary-dark"><span id="modal-car-price"></span> <span id="modal-car-currency">DH</span> <span class="text-base font-normal text-gray-500" data-i18n="car-day">/ day</span></span>
+                <span class="text-2xl font-extrabold text-primary-dark"><span id="modal-car-price"></span> <span class="text-base font-normal text-gray-500" data-i18n="car-day">/ day</span></span>
                 <button id="modal-book-button" class="accent-blue text-white font-semibold py-2 px-6 rounded-lg hover:accent-blue-dark transition shadow-md" data-i18n="btn-book-now">Book Now</button>
             </div>
             
@@ -249,6 +249,7 @@
         </div>
     </div>
 
+    <script src="pricing.js"></script>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getFirestore, collection, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -373,6 +374,7 @@
                     allCars.push({ 
                         id: doc.id,
                         name: d.name || 'Unknown Car',
+                        discounts: d.discounts,
                         price: Number(d.price) || 0,
                         img: d.imageUrl || 'https://placehold.co/600x400?text=No+Image',
                         type: d.category || 'Sedan', 
@@ -488,16 +490,7 @@
                     if (diffDays < 1) diffDays = 1;
                 }
 
-                // 2. Discount Logic
-                let discountFactor = 1;
-                if (diffDays >= 10 && diffDays <= 24) {
-                    discountFactor = 0.90; // 10%
-                } else if (diffDays > 24) {
-                    discountFactor = 1 - (16.66666666 / 100); // 16.66%
-                }
-
-                // 3. Round UP daily price
-                const baseDailyPrice = Math.ceil(car.price * discountFactor);
+                const baseDailyPrice = dailyRate(car.price, diffDays, car.discounts);
 
                 // 4. Formatting
                 const { price, symbol } = calculatePrice(baseDailyPrice);
@@ -563,16 +556,16 @@
             document.getElementById('modal-seats-value').textContent = carSeats;
             document.getElementById('modal-color').textContent = carColor;
             document.getElementById('modal-car-desc').textContent = carDesc;
-            document.getElementById('modal-car-price').textContent = carPriceWithSymbol.replace(/ DH| €| \$/g, '');
-            document.getElementById('modal-car-currency').textContent = currentCurrency === 'DH' ? 'DH' : (currentCurrency === 'EUR' ? '€' : '$');
+            document.getElementById('modal-car-price').textContent = carPriceWithSymbol;
             
-            let whatsappMessage;
-            if (rentalPickupDate) {
-                 whatsappMessage = dict['book-whatsapp-msg-full'](carName, carPriceWithSymbol, rentalLocation, rentalPickupDate, rentalReturnDate);
-            } else {
-                 whatsappMessage = dict['book-whatsapp-msg-concise'](carName, carPriceWithSymbol);
-            }
-            
+            const city = pickupLabel(rentalLocation, currentLang);
+            const mode = rentalPickupDate ? 'full' : 'concise';
+            const args = [carName, carPriceWithSymbol, city, rentalPickupDate, rentalReturnDate];
+            const whatsappMessage = dict['book-whatsapp-msg-' + mode](...args);
+            const subject = dict['book-email-subj-' + mode](carName, city);
+            const body = dict['book-email-body-' + mode](...args);
+            document.getElementById('email-link').href =
+                `mailto:blackiriscars@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
             document.getElementById('whatsapp-link').href = `https://wa.me/212602020402?text=${encodeURIComponent(whatsappMessage)}`;
             document.getElementById('contact-options').classList.add('hidden');
             document.getElementById('modal-book-button').classList.remove('hidden'); 

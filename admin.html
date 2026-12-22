@@ -279,6 +279,11 @@
                             <div><label class="block text-sm font-bold text-gray-700 mb-2">Price/Day</label><input type="number" step="any" id="carPrice" required class="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="0"></div>
                             <div><label class="block text-sm font-bold text-gray-700 mb-2">Seats</label><input type="number" id="carSeats" value="5" class="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"></div>
                         </div>
+                        <fieldset class="rounded-lg border p-4">
+                            <legend class="font-bold text-sm">Public rental discounts</legend>
+                            <p class="text-sm text-gray-600">Enter 0% to disable a tier. The longest qualifying active tier applies.</p>
+                            <div id="discountRows"></div>
+                        </fieldset>
                         <div class="grid grid-cols-2 gap-4">
                             <div><label class="block text-sm font-bold text-gray-700 mb-2">Transmission</label><div class="relative"><select id="carTransmission" class="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg appearance-none focus:ring-2 focus:ring-indigo-500 outline-none"><option value="Automatic">Auto</option><option value="Manual">Manual</option></select><i class="fas fa-chevron-down absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"></i></div></div>
                             <div>
@@ -845,6 +850,7 @@
         }
     </script>
 
+    <script src="pricing.js"></script>
     <script type="module">
         import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -952,6 +958,10 @@
             document.getElementById('carName').value = car.name;
             document.getElementById('carCategory').value = car.category;
             document.getElementById('carPrice').value = car.price;
+            (car.discounts ?? defaultDiscounts).forEach(({days, percent}, i) => {
+                document.getElementById('days' + i).value = days;
+                document.getElementById('percent' + i).value = percent;
+            });
             document.getElementById('carSeats').value = car.seats;
             document.getElementById('carTransmission').value = car.transmission;
             document.getElementById('carFuel').value = car.fuelType; 
@@ -1063,9 +1073,32 @@
             });
         }
 
+        const discountRows = document.getElementById('discountRows');
+        discountRows.innerHTML = defaultDiscounts.map(({days, percent}, i) => `
+            <div class="grid grid-cols-2 gap-4 mt-2 text-sm">
+                <label>Minimum days
+                    <input class="border rounded p-2 w-full" type="number" min="1" required id="days${i}" value="${days}">
+                </label>
+                <label>Discount (%)
+                    <input class="border rounded p-2 w-full" type="number" min="0" max="99.99" step="any" required id="percent${i}" value="${percent}">
+                </label>
+            </div>`).join('');
+
+        function readDiscounts() {
+            return defaultDiscounts.map((_, i) => ({
+                days: document.getElementById('days' + i).valueAsNumber,
+                percent: document.getElementById('percent' + i).valueAsNumber
+            }));
+        }
+
         document.getElementById('addCarForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             if(!currentUser) return;
+            const discounts = readDiscounts();
+            if (discounts[1].days <= discounts[0].days) {
+                alert('The second minimum must be greater than the first.');
+                return;
+            }
             const btn = document.getElementById('submitBtn');
             const originalText = btn.innerText;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
@@ -1080,6 +1113,7 @@
                     name: document.getElementById('carName').value,
                     sortOrder: newOrder,
                     category: document.getElementById('carCategory').value,
+                    discounts,
                     price: Number(document.getElementById('carPrice').value),
                     seats: Number(document.getElementById('carSeats').value),
                     transmission: document.getElementById('carTransmission').value,

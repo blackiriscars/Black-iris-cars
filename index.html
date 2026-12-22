@@ -18,7 +18,7 @@
     <link rel="prefetch" href="available_cars.html">
 
     <script defer src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="data.js"></script>
+    <script defer src="data.js?v=pickup2"></script>
 
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-2Y2MG9ZZ46"></script>
     <script>
@@ -198,24 +198,24 @@
                         <label for="location" class="block text-sm font-medium text-gray-700" data-i18n="label-pickup-city">Pick-up City</label>
                         <select id="location" name="location" required class="mt-1 block w-full rounded-lg border-gray-300 border">
                             <option value="" data-i18n="select-location">Select a location</option>
-                            <option value="Black Iris Cars AGENCE (Temara)">Black Iris Cars AGENCE (Temara)</option>
-                            <option value="Casablanca Airport">Casablanca Mohammed V Airport (CMN)</option>
-                            <option value="Marrakech Airport">Marrakech Menara Airport (RAK)</option>
-                            <option value="Rabat Airport">Rabat–Salé Airport (RBA)</option>
-                            <option value="Tangier Airport">Tangier Ibn Battouta Airport (TNG)</option>
-                            <option value="Fes Airport">Fes Saïss Airport (FEZ)</option>
+                            <option value="Black Iris Cars AGENCE (Temara)" data-i18n="pickup-Black Iris Cars AGENCE (Temara)">Black Iris Cars AGENCE (Temara)</option>
+                            <option value="Casablanca Airport" data-i18n="pickup-Casablanca Airport">Casablanca Mohammed V Airport (CMN)</option>
+                            <option value="Marrakech Airport" data-i18n="pickup-Marrakech Airport">Marrakech Menara Airport (RAK)</option>
+                            <option value="Rabat Airport" data-i18n="pickup-Rabat Airport">Rabat–Salé Airport (RBA)</option>
+                            <option value="Tangier Airport" data-i18n="pickup-Tangier Airport">Tangier Ibn Battouta Airport (TNG)</option>
+                            <option value="Fes Airport" data-i18n="pickup-Fes Airport">Fes Saïss Airport (FEZ)</option>
                             <option disabled>──────────</option>
-                            <option value="Casablanca">Casablanca</option>
-                            <option value="Marrakech">Marrakech</option>
-                            <option value="Rabat">Rabat</option>
-                            <option value="Tangier">Tangier</option>
-                            <option value="Fes">Fes</option>
-                            <option value="Meknes">Meknes</option>
-                            <option value="Sale">Sale</option>
-                            <option value="Essaouira">Essaouira</option>
-                            <option value="Kenitra">Kenitra</option>
-                            <option value="Temara">Temara</option>
-                            <option value="Tetouan">Tetouan</option>
+                            <option value="Casablanca" data-i18n="pickup-Casablanca">Casablanca</option>
+                            <option value="Marrakech" data-i18n="pickup-Marrakech">Marrakech</option>
+                            <option value="Rabat" data-i18n="pickup-Rabat">Rabat</option>
+                            <option value="Tangier" data-i18n="pickup-Tangier">Tangier</option>
+                            <option value="Fes" data-i18n="pickup-Fes">Fes</option>
+                            <option value="Meknes" data-i18n="pickup-Meknes">Meknes</option>
+                            <option value="Sale" data-i18n="pickup-Sale">Sale</option>
+                            <option value="Essaouira" data-i18n="pickup-Essaouira">Essaouira</option>
+                            <option value="Kenitra" data-i18n="pickup-Kenitra">Kenitra</option>
+                            <option value="Temara" data-i18n="pickup-Temara">Temara</option>
+                            <option value="Tetouan" data-i18n="pickup-Tetouan">Tetouan</option>
                         </select>
                     </div>
                     <div>
@@ -400,7 +400,7 @@
                 </div>
             </div>
             <div class="text-center text-sm text-gray-500 pt-4">
-                © <span data-i18n="copy-right">2024 BLACK IRIS cars. All rights reserved.</span>
+                © <span data-i18n="copy-right">BLACK IRIS cars. All rights reserved.</span>
             </div>
         </div>
     </footer>
@@ -422,7 +422,7 @@
                 <p id="modal-car-desc" class="text-gray-600 border-t border-gray-100 pt-4" data-i18n="modal-car-desc"></p>
             </div>
             <div class="flex justify-between items-center mt-6 pt-4 border-t">
-                <span class="text-2xl font-extrabold text-primary-dark"><span id="modal-car-price"></span> <span id="modal-car-currency">DH</span> <span class="text-base font-normal text-gray-500" data-i18n="car-day">/ day</span></span>
+                <span class="text-2xl font-extrabold text-primary-dark"><span id="modal-car-price"></span> <span class="text-base font-normal text-gray-500" data-i18n="car-day">/ day</span></span>
                 <button id="modal-book-button" class="accent-blue text-white font-semibold py-2 px-6 rounded-lg hover:accent-blue-dark transition shadow-md" data-i18n="btn-book-now">Book Now</button>
             </div>
             
@@ -668,8 +668,7 @@
                 document.getElementById('modal-seats-value').textContent = carSeats;
                 document.getElementById('modal-color').textContent = carColor;
                 document.getElementById('modal-car-desc').textContent = carDesc;
-                document.getElementById('modal-car-price').textContent = carPriceWithSymbol.replace(/ DH| €| \$/g, '');
-                document.getElementById('modal-car-currency').textContent = currentCurrency === 'DH' ? 'DH' : (currentCurrency === 'EUR' ? '€' : '$');
+                document.getElementById('modal-car-price').textContent = carPriceWithSymbol;
                 
                 whatsappMessage = dict['book-whatsapp-msg-concise'](carName, carPriceWithSymbol);
                 emailSubject = dict['book-email-subj-concise'](carName);
@@ -751,9 +750,8 @@
                     const location = document.getElementById('location').value;
                     const pickupDate = document.getElementById('pickup-date').value;
                     const returnDate = document.getElementById('return-date').value;
-                    const selectedLocationText = document.getElementById('location').options[document.getElementById('location').selectedIndex].text;
                     
-                    localStorage.setItem('rentalLocation', selectedLocationText); 
+                    localStorage.setItem('rentalLocation', location);
                     localStorage.setItem('rentalPickupDate', pickupDate);
                     localStorage.setItem('rentalReturnDate', returnDate);
                     window.location.href = 'available_cars.html';

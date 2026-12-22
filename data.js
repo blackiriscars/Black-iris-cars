@@ -14,7 +14,7 @@ const translations = {
         'support-desc': 'Dedicated support line available around the clock.', 'morocco-title': 'Morocco Ready',
         'morocco-desc': 'Vehicles maintained for all Moroccan terrains and climate.', 'h2-testimonials': 'What Our Clients Say',
         'h4-nav': 'Quick Navigation', 'h4-contact': 'Contact & Booking', 'call-text': '', 'whatsapp-text': 'WhatsApp',
-        'address-text': '10 rue ouarzazat hassan rabat', 'copy-right': '2024 BLACK IRIS cars. All rights reserved.', 
+        'address-text': '10 rue ouarzazat hassan rabat', 'copy-right': new Date().getFullYear() + ' BLACK IRIS cars. All rights reserved.',
         'select-location': 'Select a location', 'manual': 'Manual', 'automatic': 'Automatic', 'btn-book-now': 'Book Now',
         'modal-ac-label-short': 'A/C', 'car-seats-label-spaced': ' Seats', 
         'modal-p': 'Choose contact method:', 'btn-whatsapp': 'WhatsApp', 'btn-email': 'Email',
@@ -59,7 +59,7 @@ const translations = {
         'support-desc': 'Ligne d\'assistance dédiée disponible 24 heures sur 24.', 'morocco-title': 'Prêt pour le Maroc',
         'morocco-desc': 'Véhicules entretenus pour tous les terrains et climats marocains.', 'h2-testimonials': 'Ce que disent nos Clients',
         'h4-nav': 'Navigation Rapide', 'h4-contact': 'Contact & Réservation', 'call-text': '', 'whatsapp-text': 'WhatsApp',
-        'address-text': '10 rue ouarzazat hassan rabat', 'copy-right': '2024 BLACK IRIS cars. Tous droits réservés.', 
+        'address-text': '10 rue ouarzazat hassan rabat', 'copy-right': new Date().getFullYear() + ' BLACK IRIS cars. Tous droits réservés.',
         'select-location': 'Sélectionnez un emplacement', 'manual': 'Manuelle', 'automatic': 'Automatique', 'btn-book-now': 'Réserver Maintenant',
         'modal-ac-label-short': 'Climatisation', 'car-seats-label-spaced': ' Sièges', 
         'modal-p': 'Choisissez la méthode de contact:', 'btn-whatsapp': 'WhatsApp', 'btn-email': 'Email',
@@ -103,7 +103,7 @@ const translations = {
         'support-desc': 'خط دعم مخصص متاح على مدار الساعة.', 'morocco-title': 'جاهزية للمغرب',
         'morocco-desc': 'مركبات مجهزة لجميع التضاريس والمناخات المغربية.', 'h2-testimonials': 'ماذا يقول عملاؤنا',
         'h4-nav': 'روابط سريعة', 'h4-contact': 'الاتصال والحجز', 'call-text': '', 'whatsapp-text': 'واتساب',
-        'address-text': '10 شارع ورزازات حسان الرباط', 'copy-right': '2024 BLACK IRIS cars. جميع الحقوق محفوظة.', 
+        'address-text': '10 شارع ورزازات حسان الرباط', 'copy-right': new Date().getFullYear() + ' BLACK IRIS cars. جميع الحقوق محفوظة.',
         'select-location': 'اختر موقعًا', 'manual': 'يدوي', 'automatic': 'أوتوماتيكي', 'btn-book-now': 'احجز الآن',
         'modal-ac-label-short': 'مكيف', 'car-seats-label-spaced': ' مقاعد',
         'modal-p': 'اختر طريقة الاتصال:', 'btn-whatsapp': 'واتساب', 'btn-email': 'بريد إلكتروني',
@@ -136,3 +136,33 @@ const translations = {
         'book-email-body-concise': (carName, carPrice) => `مرحباً،\n\nأنا مهتم بـ ${carName} (${carPrice}/يوم) المعروضة على الصفحة الرئيسية. الرجاء إرسال المزيد من المعلومات حول التوفر وكيفية حجز هذه المركبة.`,
     }
 };
+
+
+// Use the option value for storage. Also recognize previously saved English labels.
+const pickupLabels = {
+    "Black Iris Cars AGENCE (Temara)": {"en": "Black Iris Cars AGENCE (Temara)", "fr": "Agence Black Iris Cars (Témara)", "ar": "وكالة بلاك إيريس كارز (تمارة)"},
+    "Casablanca Airport": {"en": "Casablanca Mohammed V Airport (CMN)", "fr": "Aéroport Mohammed V de Casablanca (CMN)", "ar": "مطار محمد الخامس بالدار البيضاء (CMN)"},
+    "Marrakech Airport": {"en": "Marrakech Menara Airport (RAK)", "fr": "Aéroport Marrakech-Ménara (RAK)", "ar": "مطار مراكش المنارة (RAK)"},
+    "Rabat Airport": {"en": "Rabat–Salé Airport (RBA)", "fr": "Aéroport Rabat-Salé (RBA)", "ar": "مطار الرباط سلا (RBA)"},
+    "Tangier Airport": {"en": "Tangier Ibn Battouta Airport (TNG)", "fr": "Aéroport Tanger-Ibn Battouta (TNG)", "ar": "مطار طنجة ابن بطوطة (TNG)"},
+    "Fes Airport": {"en": "Fes Saïss Airport (FEZ)", "fr": "Aéroport Fès-Saïss (FEZ)", "ar": "مطار فاس سايس (FEZ)"},
+    "Casablanca": {"en": "Casablanca", "fr": "Casablanca", "ar": "الدار البيضاء"},
+    "Marrakech": {"en": "Marrakech", "fr": "Marrakech", "ar": "مراكش"},
+    "Rabat": {"en": "Rabat", "fr": "Rabat", "ar": "الرباط"},
+    "Tangier": {"en": "Tangier", "fr": "Tanger", "ar": "طنجة"},
+    "Fes": {"en": "Fes", "fr": "Fès", "ar": "فاس"},
+    "Meknes": {"en": "Meknes", "fr": "Meknès", "ar": "مكناس"},
+    "Sale": {"en": "Sale", "fr": "Salé", "ar": "سلا"},
+    "Essaouira": {"en": "Essaouira", "fr": "Essaouira", "ar": "الصويرة"},
+    "Kenitra": {"en": "Kenitra", "fr": "Kénitra", "ar": "القنيطرة"},
+    "Temara": {"en": "Temara", "fr": "Témara", "ar": "تمارة"},
+    "Tetouan": {"en": "Tetouan", "fr": "Tétouan", "ar": "تطوان"},
+};
+for (const [value, labels] of Object.entries(pickupLabels)) {
+    for (const lang of Object.keys(labels)) translations[lang]['pickup-' + value] = labels[lang];
+}
+
+function pickupLabel(value, lang) {
+    const labels = Object.values(pickupLabels).find(item => item.en === value);
+    return translations[lang]['pickup-' + value] || labels?.[lang] || value;
+}
