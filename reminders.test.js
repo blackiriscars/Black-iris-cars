@@ -30,6 +30,12 @@ assert.match(plan(at('16:01'),fleet,jobs)[0].message,/Maintenance overdue/);
 assert.equal(plan(at('16:40'),fleet,jobs).length,0);
 assert.equal(plan(at('09:00'),[],[['S',{...jobs[0][1],status:'done'}]])[0].message.includes('Oil change'),false);
 assert.ok(Buffer.byteLength(plan(at('09:00'),Array(100).fill(fleet[0]),jobs)[0].message)<4096);
+const delayed=plan(at('16:40'),fleet,jobs,+at('12:05'));
+assert.deepEqual(delayed.map(x=>x.message.split(' — ')[0]),['Return overdue','Maintenance overdue']);
+assert.equal(delayed[0].key,plan(at('12:31'),fleet,jobs)[0].key);
+assert.equal(plan(at('17:10'),fleet,jobs,+at('16:40')).length,0);
+assert.equal(plan(at('13:00'),[],[],+at('08:00'))[0].key,summary[0].key);
+assert.equal(plan(at('17:10'),fleet,jobs,+at('09:05')).length,4);
 (async()=>{
  await assert.rejects(send('test',async()=>({ok:false,status:429})),/429/);
  await assert.rejects(send('test',async()=>({ok:true,json:async()=>({})})),/receipt/);
