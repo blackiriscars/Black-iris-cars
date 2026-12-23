@@ -159,18 +159,22 @@
                 <p class="text-indigo-200 text-sm mt-1">Admin Control Panel</p>
             </div>
             <form id="loginForm" class="p-8 space-y-6">
-                <div id="loginError" class="hidden bg-red-50 text-red-600 text-sm p-3 rounded-lg flex items-center gap-2">
+                <div id="loginError" role="alert" class="hidden bg-red-50 text-red-600 text-sm p-3 rounded-lg flex items-center gap-2">
                     <i class="fas fa-exclamation-circle"></i> <span id="errorMsg">Invalid credentials</span>
                 </div>
                 <div class="space-y-2">
                     <label class="text-sm font-bold text-gray-700">Email Address</label>
-                    <div class="relative"><i class="fas fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i><input type="email" id="email" class="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all" placeholder="admin@blackiris.com" required></div>
+                    <div class="relative"><i class="fas fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i><input type="email" id="email" autocomplete="username" class="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all" placeholder="admin@blackiris.com" required></div>
                 </div>
                 <div class="space-y-2">
                     <label class="text-sm font-bold text-gray-700">Password</label>
-                    <div class="relative"><i class="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i><input type="password" id="password" class="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all" placeholder="••••••••" required></div>
+                    <div class="relative"><i class="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i><input type="password" id="password" autocomplete="current-password" class="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all" placeholder="••••••••" required></div>
                 </div>
                 <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-indigo-200 transition-all active:scale-[0.98]">Sign In to Dashboard</button>
+                <div class="flex items-center gap-3 text-xs text-slate-500"><hr class="flex-1">or<hr class="flex-1"></div>
+                <button type="button" id="googleLogin" class="w-full flex items-center justify-center gap-3 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-semibold py-3 rounded-xl">
+                    <i class="fab fa-google" aria-hidden="true"></i> Sign in with Google
+                </button>
             </form>
         </div>
     </div>
@@ -209,6 +213,7 @@
             </ul>
         </nav>
         <div class="p-4 pb-8 md:pb-4 border-t border-indigo-800 bg-indigo-950 shrink-0">
+            <button type="button" id="linkGoogle" class="hidden w-full mb-3 py-2 rounded-lg bg-white text-slate-800 font-semibold"><i class="fab fa-google mr-2"></i>Link Google account</button>
             <button type="button" onclick="handleLogout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded-lg font-medium shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform"><i class="fas fa-sign-out-alt"></i> Exit Panel</button>
         </div>
     </aside>
@@ -856,7 +861,7 @@
 
     <script src="pricing.js?v=fleet3"></script>
     <script type="module">
-        import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, collection, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
@@ -893,9 +898,44 @@
         const iris=window.iris=install(db,()=>({bookings:allBookings,tasks:allServices,expenses:allExpenses}),
             renderBookings,()=>{renderServices();renderExpenses()}, updateGlobalNotifications)
         
-        onAuthStateChanged(auth, (user) => {
+        const ownerUid = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
+        const loginForm = document.getElementById('loginForm');
+        const googleLogin = document.getElementById('googleLogin');
+        const linkGoogle = document.getElementById('linkGoogle');
+        const loginError = document.getElementById('loginError');
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({prompt: 'select_account'});
+
+        function showLoginError(message) {
+            document.getElementById('errorMsg').textContent = message;
+            loginError.classList.remove('hidden');
+        }
+
+        function authMessage(error) {
+            return ({
+                'auth/popup-blocked': 'Allow popups for this site and try again.',
+                'auth/popup-closed-by-user': 'Google sign-in was cancelled.',
+                'auth/unauthorized-domain': 'Add this website domain to Firebase Authentication → Settings → Authorized domains.',
+                'auth/operation-not-allowed': 'Enable Google in Firebase Authentication.',
+                'auth/account-exists-with-different-credential': 'Sign in with your password first, then choose Link Google account.',
+                'auth/credential-already-in-use': 'This Google account belongs to another Firebase user.',
+                'auth/requires-recent-login': 'Sign out and sign back in before linking Google.',
+                'auth/network-request-failed': 'Check your internet connection and try again.',
+                'auth/invalid-credential': 'Check your email and password.'
+            })[error.code] || 'Sign-in failed. Please try again.';
+        }
+
+        onAuthStateChanged(auth, async (user) => {
             const loginScreen = document.getElementById('login-screen');
             if (user) {
+                if (user.uid !== ownerUid) {
+                    loginScreen.classList.remove('hidden');
+                    showLoginError('This account does not have admin access.');
+                    await signOut(auth);
+                    return;
+                }
+                linkGoogle.classList.toggle('hidden', user.providerData.some(p => p.providerId === 'google.com'));
+                loginForm.reset();
                 currentUser = user;
 
                 iris.init(user.uid).catch(e=>alert(e.message))
@@ -912,20 +952,41 @@
             }
         });
 
-        document.getElementById('loginForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const email = document.getElementById('email').value;
-            const password = document.getElementById('password').value;
-            const btn = e.target.querySelector('button[type="submit"]');
+        async function login(button, action) {
+            loginError.classList.add('hidden');
+            const label = button.innerHTML;
+            for (const btn of loginForm.querySelectorAll('button')) btn.disabled = true;
+            button.textContent = 'Signing in…';
             try {
-                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Checking...';
-                await signInWithEmailAndPassword(auth, email, password);
-            } catch (err) {
-                document.getElementById('errorMsg').innerText = err.message.replace('Firebase:', '').trim();
-                document.getElementById('loginError').classList.remove('hidden');
-                btn.innerHTML = 'Sign In to Dashboard';
+                await action();
+            } catch (error) {
+                showLoginError(authMessage(error));
+            } finally {
+                button.innerHTML = label;
+                for (const btn of loginForm.querySelectorAll('button')) btn.disabled = false;
             }
+        }
+
+        loginForm.addEventListener('submit', event => {
+            event.preventDefault();
+            login(loginForm.querySelector('[type="submit"]'), () => signInWithEmailAndPassword(
+                auth, document.getElementById('email').value.trim(), document.getElementById('password').value
+            ));
         });
+        googleLogin.onclick = () => login(googleLogin, () => signInWithPopup(auth, provider));
+        linkGoogle.onclick = async () => {
+            if (auth.currentUser?.uid !== ownerUid) return;
+            linkGoogle.disabled = true;
+            try {
+                await linkWithPopup(auth.currentUser, provider);
+                linkGoogle.classList.add('hidden');
+                alert('Google linked. You can now sign in with Google or your password.');
+            } catch (error) {
+                alert(authMessage(error));
+            } finally {
+                linkGoogle.disabled = false;
+            }
+        };
 
         window.handleLogout = async function() {
             if(confirm("Are you sure you want to exit the admin panel?")) {
