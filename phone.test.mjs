@@ -31,13 +31,22 @@ console.log('Phone reminder tests passed');
 const worker=(await import('./phone-worker.mjs')).default;
 const uid='ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
 const project='black-iris-fleet-9c64e';
-const claims={sub:uid,aud:project,iss:'https://securetoken.google.com/'+project};
-const token='mock.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.mock';
-let account='other', calls=0;
-global.fetch=async (url,opts)=>{
-  if(url.startsWith('https://identitytoolkit.googleapis.com/')){
-    assert.equal(JSON.parse(opts.body).idToken,token);
-    return Response.json({users:[{localId:account}]});
+const now=Math.floor(Date.now()/1000);
+const claims={sub:uid,aud:project,iss:'https://securetoken.google.com/'+project,iat:now,exp:now+3600};
+const alg={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'};
+const pair=await crypto.subtle.generateKey({...alg,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,['sign','verify']);
+const jwk={...await crypto.subtle.exportKey('jwk',pair.publicKey),kid:'test',use:'sig'};
+const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+async function issue(data){
+  const raw=enc({alg:'RS256',kid:'test'})+'.'+enc(data);
+  const sig=await crypto.subtle.sign(alg,pair.privateKey,new TextEncoder().encode(raw));
+  return raw+'.'+Buffer.from(sig).toString('base64url');
+}
+let token,calls=0,lookups=0;
+global.fetch=async url=>{
+  if(url.startsWith('https://www.googleapis.com/')){
+    lookups++;
+    return Response.json({keys:[jwk]},{headers:{'Cache-Control':'public, max-age=3600'}});
   }
   assert.ok(url.startsWith('https://ntfy.sh/iris-'));
   calls++;
@@ -46,12 +55,15 @@ global.fetch=async (url,opts)=>{
 for(const origin of ['https://www.blackiriscars.com','https://blackiriscars.com']){
   const run=method=>worker.fetch(new Request('https://example.test/',{method,
     headers:{Origin:origin,Authorization:'Bearer '+token},
-    body:method==='POST'?JSON.stringify({action:'test',topic:'iris-'+'a'.repeat(32)}):undefined}),{});
+    body:method==='POST'?JSON.stringify({action:'test',topic:'iris-'+'a'.repeat(32)}):undefined}),{ALERTS:kv});
   assert.equal((await run('OPTIONS')).headers.get('Access-Control-Allow-Origin'),origin);
-  account='other';
+  token=await issue({...claims,sub:'other'});
   assert.equal((await run('POST')).status,403);
-  account=uid;
+  token=await issue({...claims,exp:now-1});
+  assert.equal((await run('POST')).status,403);
+  token=await issue(claims);
   assert.equal((await run('POST')).status,200);
 }
 assert.equal(calls,2);
+assert.equal(lookups,1);
 console.log('Phone access tests passed');

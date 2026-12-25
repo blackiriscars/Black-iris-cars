@@ -1,24 +1,43 @@
 const origins = new Set(['https://www.blackiriscars.com','https://blackiriscars.com']);
 const project = 'black-iris-fleet-9c64e';
 const owner = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
-// Firebase validates the ID token. Only the original owner's account may use the service.
-const lookup='https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs';
-async function authorized(request) {
-  const match=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(request.headers.get('Authorization')||'');
+// Validate Firebase ID tokens locally using Google's rotating public keys.
+const keyUrl='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+const algorithm={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'};
+function bytes(s) {
+  const base=s.replace(/-/g,'+').replace(/_/g,'/');
+  return Uint8Array.from(atob(base.padEnd(Math.ceil(base.length/4)*4,'=')),c=>c.charCodeAt(0));
+}
+function parse(s){return JSON.parse(new TextDecoder().decode(bytes(s)))}
+function importKey(jwk){return crypto.subtle.importKey('jwk',jwk,algorithm,false,['verify'])}
+async function signingKeys(kv,refresh=false){
+  const now=Date.now();
+  const cache=await kv.get('firebase-keys','json');
+  if(cache?.expires>now+(refresh?300000:0))return cache.keys;
+  const response=await fetch(keyUrl,{headers:{Accept:'application/json'}});
+  if(!response.ok)throw Error('keys-'+response.status);
+  const {keys}=await response.json();
+  if(!keys?.length)throw Error('no-keys');
+  await Promise.all(keys.map(importKey));
+  const age=Number(response.headers.get('age')||0);
+  const ttl=Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/)?.[1]||300)-age;
+  if(ttl<=0)throw Error('expired-keys');
+  if(ttl>=60)await kv.put('firebase-keys',JSON.stringify({keys,expires:now+ttl*1000}),{expirationTtl:ttl});
+  return keys;
+}
+async function authorized(request,kv){
+  const match=/^Bearer ([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(request.headers.get('Authorization')||'');
   if(!match)return false;
-  const idToken=match[1];
-  const res=await fetch(lookup,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({idToken}),signal:AbortSignal.timeout(10000)});
-  const data=await res.json();
-  if(!res.ok){
-    if(['INVALID_ID_TOKEN','TOKEN_EXPIRED','USER_NOT_FOUND','USER_DISABLED'].includes(data.error?.message))return false;
-    throw Error('Firebase unavailable');
-  }
-  const user=data.users?.[0];
-  if(!user||user.disabled||user.localId!==owner)return false;
-  const payload=idToken.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
-  const claims=JSON.parse(atob(payload.padEnd(Math.ceil(payload.length/4)*4,'=')));
-  return claims.aud===project && claims.iss==='https://securetoken.google.com/'+project && claims.sub===owner;
+  const [,head,body,sig]=match;
+  let h,p,signature;
+  try {h=parse(head);p=parse(body);signature=bytes(sig)}catch{return false}
+  const now=Date.now()/1000;
+  if(h?.alg!=='RS256'||!h.kid||p?.aud!==project||p.iss!=='https://securetoken.google.com/'+project||
+     p.sub!==owner||!Number.isFinite(p.exp)||!Number.isFinite(p.iat)||p.exp<=now||p.iat>now+60)return false;
+  const keys=await signingKeys(kv);
+  const jwk=keys.find(k=>k.kid===h.kid && k.alg==='RS256' && k.use==='sig');
+  if(!jwk)return false;
+  return crypto.subtle.verify(algorithm,await importKey(jwk),signature,new TextEncoder().encode(head+'.'+body));
 }
 
 function localTime(now) {
@@ -70,7 +89,12 @@ export async function check(kv,now) {
 }
 
 export default {
-  async scheduled(_,env) {await check(env.ALERTS,new Date())},
+  async scheduled(_,env) {
+    await Promise.all([check(env.ALERTS,new Date()),signingKeys(env.ALERTS,true).catch(async error=>{
+      const reason=/^(keys-\d+|no-keys|expired-keys)$/.test(error.message)?error.message:error.name;
+      await env.ALERTS.put('key-refresh-error',JSON.stringify({reason,time:Date.now()}),{expirationTtl:600});
+    })]);
+  },
   async fetch(req,{ALERTS:kv}) {
     const origin=req.headers.get('Origin');
     if(!origins.has(origin)) return new Response(null,{status:403});
@@ -80,7 +104,7 @@ export default {
     if(req.method==='OPTIONS') return reply({});
     if(req.method!=='POST') return reply({},405);
     try {
-      if(!await authorized(req)) return reply({error:'auth'},403);
+      if(!await authorized(req,kv)) return reply({error:'auth'},403);
     } catch {return reply({error:'firebase'},503)}
     try {
       const {action,events,topic}=await req.json();
