@@ -44,11 +44,14 @@ async function issue(data){
 }
 let token,calls=0,lookups=0;
 global.fetch=async url=>{
-  if(url.startsWith('https://www.googleapis.com/')){
+  if(typeof url==='string' && url.startsWith('https://www.googleapis.com/')){
     lookups++;
     return Response.json({keys:[jwk]},{headers:{'Cache-Control':'public, max-age=3600'}});
   }
-  assert.ok(url.startsWith('https://ntfy.sh/iris-'));
+  assert.ok(url instanceof Request);
+  assert.equal(url.redirect,'manual');
+  assert.equal(url.method,'POST');
+  assert.ok(url.url.startsWith('https://ntfy.sh/iris-'));
   calls++;
   return Response.json({id:'test'});
 };
@@ -67,3 +70,12 @@ for(const origin of ['https://www.blackiriscars.com','https://blackiriscars.com'
 assert.equal(calls,2);
 assert.equal(lookups,1);
 console.log('Phone access tests passed');
+
+for(const status of [302,429,503]){
+  global.fetch=async()=>new Response(null,{status});
+  await assert.rejects(check(kvForRetry(),at('08:00')),err=>err.httpStatus===status);
+}
+function kvForRetry(){
+  return {get:key=>key==='schedule'?{enabled:true,events,topic:'mock'}:null,
+    put:()=>assert.fail('Failed deliveries must not be marked sent')};
+}

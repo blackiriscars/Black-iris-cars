@@ -68,9 +68,11 @@ export function plan(now,events) {
 }
 
 async function send(topic,message) {
-  const res=await fetch('https://ntfy.sh/'+topic,{method:'POST',redirect:'error',
+  // Workers supports manual redirects. Reject 3xx below without forwarding the topic.
+  const request=new Request('https://ntfy.sh/'+topic,{method:'POST',redirect:'manual',
     headers:{Title:'Black Iris Fleet',Priority:'high',Tags:'car'},body:message,signal:AbortSignal.timeout(12000)});
-  if(!res.ok || !(await res.json()).id) throw Object.assign(Error('Phone delivery unconfirmed'),{httpStatus:res.status});
+  const res=await fetch(request);
+  if(!res.ok || !(await res.json().catch(()=>null))?.id) throw Object.assign(Error('Phone delivery unconfirmed'),{httpStatus:res.status});
 }
 
 export async function check(kv,now) {
