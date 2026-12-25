@@ -172,7 +172,8 @@
                 <h2 class="text-2xl font-bold text-white tracking-wide">Black Iris Fleet</h2>
                 <p class="text-indigo-200 text-sm mt-1">Admin Control Panel</p>
             </div>
-            <form id="loginForm" class="p-8 space-y-6">
+            <p id="sessionCheck" class="p-8 text-center text-slate-600" role="status">Checking your sign-in…</p>
+            <form hidden id="loginForm" class="p-8 space-y-6">
                 <div id="loginError" role="alert" class="hidden bg-red-50 text-red-600 text-sm p-3 rounded-lg flex items-center gap-2">
                     <i class="fas fa-exclamation-circle"></i> <span id="errorMsg">Invalid credentials</span>
                 </div>
@@ -211,7 +212,7 @@
             <button hidden id="pushOff" class="mt-3 text-sm text-red-700">Pause app alerts</button>
         </section>
         <details id="phoneSetup" class="mb-4 text-sm"><summary class="cursor-pointer font-semibold">Device settings</summary>
-        <p class="text-xs mt-2">Only event IDs, times, categories and short vehicle labels sync to Cloudflare.</p>
+        <p class="text-xs mt-2">The 9 AM summary includes open maintenance due today or in the next 10 days. Event IDs, times, types, vehicles, client names, locations and task descriptions sync to Cloudflare. Details can appear on your lock screen.</p>
         <label id="setupImport" hidden class="block my-3">Unlock encrypted phone numbers and notes on this device
             <input type="file" id="setupFile" class="block w-full text-xs mt-2">
             <span class="block text-xs mt-2">Choose your original private setup file on a trusted device. It stays on this device. Reload after importing.</span>
@@ -255,7 +256,7 @@
         </nav>
         <div class="p-4 pb-8 md:pb-4 border-t border-indigo-800 bg-indigo-950 shrink-0">
             <button type="button" id="linkGoogle" class="hidden w-full mb-3 py-2 rounded-lg bg-white text-slate-800 font-semibold"><i class="fab fa-google mr-2"></i>Link Google account</button>
-            <button type="button" onclick="handleLogout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded-lg font-medium shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform"><i class="fas fa-sign-out-alt"></i> Exit Panel</button>
+            <button type="button" onclick="handleLogout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded-lg font-medium shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform"><i class="fas fa-sign-out-alt"></i> Sign out</button>
         </div>
     </aside>
 
@@ -902,7 +903,7 @@
 
     <script src="pricing.js?v=fleet3"></script>
     <script type="module">
-        import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
@@ -977,7 +978,23 @@
             })[error.code] || 'Sign-in failed. Please try again.';
         }
 
+        // Finish session restoration before offering a new email or Google sign-in.
+        const sessionCheck = document.getElementById('sessionCheck');
+        const slowSession = setTimeout(() => {
+            sessionCheck.textContent = 'Still checking your session. Check your connection and reopen the app.';
+        }, 15000);
+        if (standalone) {
+            try {
+                await setPersistence(auth, browserLocalPersistence);
+            } catch {
+                // Keep Firebase's default storage if local storage is unavailable.
+                showLoginError('This device may not remember your sign-in. Check website storage settings.');
+            }
+        }
         onAuthStateChanged(auth, async (user) => {
+            clearTimeout(slowSession);
+            sessionCheck.hidden = true;
+            loginForm.hidden = !!user && user.uid === ownerUid;
             const loginScreen = document.getElementById('login-screen');
             if (user) {
                 if (user.uid !== ownerUid) {
@@ -1042,7 +1059,7 @@
         };
 
         window.handleLogout = async function() {
-            if(confirm("Are you sure you want to exit the admin panel?")) {
+            if(confirm("Sign out on this device? To stay signed in, just close the app.")) {
                 iris.lock();await signOut(auth);
                 window.location.reload();
             }
@@ -1293,7 +1310,7 @@
         const phoneData = {};
         async function loadPhoneAlerts(user) {
             try {
-                const {phoneAlerts}=await import('./phone.mjs?v=5');
+                const {phoneAlerts}=await import('./phone.mjs?v=6');
                 if(auth.currentUser?.uid!==user.uid)return;
                 syncPhone=phoneAlerts(user,doc(db,'_fleet_notifications','phone'),{onSnapshot,setDoc});
                 for(const [key,rows] of Object.entries(phoneData))syncPhone(key,rows);

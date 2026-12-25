@@ -60,25 +60,31 @@ export function plan(now,events) {
   const out=[], summary=[];
   for(const [id,kind,when,label] of events) {
     const mins=(Date.parse(when+'Z')-Date.parse(local+'Z'))/60000;
-    const line=when.slice(11)+' '+kind+' · '+label;
-    if(kind==='Maintenance'?mins>=0 && mins<=2880:when.startsWith(day))
-      summary.push(kind==='Maintenance'?when.slice(0,10)+' '+line:line);
+    const date=when.slice(0,10),clock=when.slice(11);
+    // Compare Moroccan calendar dates independently of DST and appointment time.
+    const days=(Date.parse(date)-Date.parse(day))/86400000;
+    if(kind==='Maintenance'){
+      if(days>=0 && days<=10 && mins>=0){
+        const due=days===0?'today':days===1?'tomorrow':'in '+days+' days';
+        summary.push([when,'Maintenance '+due+' · '+date.slice(8)+'/'+date.slice(5,7)+' '+clock+' · '+label]);
+      }
+    }else if(days===0)summary.push([when,clock+' '+kind+' · '+label]);
     if(mins>50 || mins<=-40 || !Number.isFinite(mins)) continue;
     const stage=mins<0?'past':mins<=15?'now':'soon';
-    const title=stage==='past'?(kind==='Pickup'?'Check pickup':kind+' overdue'):kind+' '+stage;
-    out.push([id+kind+when+stage,title+' · '+when.replace('T',' ')+' · '+label]);
+    const title=mins<0?(kind==='Pickup'?'Check pickup':kind+' overdue')+' · '+(-mins)+' min ago':
+      kind+(mins===0?' now':' in '+mins+' min');
+    out.push([id+kind+when+stage,title+' · '+clock+' · '+label]);
   }
   if(time>='09:00' && time<'12:00') {
-    const list=summary.sort().slice(0,24);
-    if(summary.length>24) list.push('More in the admin panel');
-    out.unshift(['daily-'+day,'Daily summary · '+day+'\n'+(list.join('\n')||'No pickups, returns or upcoming maintenance.')]);
+    const list=summary.sort(([a],[b])=>a.localeCompare(b)).map(([,line])=>line);
+    out.unshift(['daily-'+day,'Daily summary · '+day+'\n'+(list.join('\n')||'No pickups or returns today. No maintenance due in the next 10 days.')]);
   }
   return out;
 }
 
 function validEvents(events){
   return Array.isArray(events) && events.length<=5000 &&
-    events.every(e=>Array.isArray(e)&&e.length===4&&e.every(v=>typeof v==='string'&&v.length<=90));
+    events.every(e=>Array.isArray(e)&&e.length===4&&e.every((v,i)=>typeof v==='string'&&v.length<=(i===3?300:90)));
 }
 
 // The backup job can refresh events only. It cannot enable alerts, change the
@@ -153,18 +159,40 @@ export async function check(kv,now,secret) {
   for(const k of Object.keys(receipts)) if(receipts[k]<+now-3*86400000) delete receipts[k];
   const fresh=pending.filter(([key])=>!receipts[key]);
   if(!fresh.length) return;
-  const lines=fresh.map(x=>x[1]).join('\n');
+  // Give time-sensitive alerts priority. Keep each encrypted push below the payload limit.
+  const messages=[];
+  const encoder=new TextEncoder();
+  let body='',keys=[];
+  fresh.sort(([a],[b])=>Number(a.startsWith('daily-'))-Number(b.startsWith('daily-')));
+  for(const [key,message] of fresh){
+    const lines=message.split('\n');
+    for(const [i,line] of lines.entries()){
+      const part=i===lines.length-1?key:key+'-line-'+i;
+      if(receipts[part])continue;
+      const next=body?body+'\n'+line:line;
+      if(encoder.encode(next).length>3500){
+        messages.push({body,keys});
+        keys=[];
+        body='Black Iris · continued\n'+line;
+      }else body=next;
+      keys.push(part);
+    }
+  }
+  messages.push({body,keys});
   const device=await kv.get('app-device','json');
   if(!device)return;
   try{
-    await sendPush(device,lines.length>1100?lines.slice(0,1050)+'\nMore in the admin panel':lines,secret);
+    for(const message of messages){
+      await sendPush(device,message.body,secret);
+      for(const key of message.keys) receipts[key]=+now;
+    }
   }catch(error){
+    if(Object.values(receipts).includes(+now))await kv.put('receipts',JSON.stringify(receipts));
     // Retry transient failures on the next tick. Never mark a failed push as delivered.
     if(![404,410].includes(error.httpStatus))throw error;
     await kv.delete('app-device');
     return;
   }
-  for(const [key] of fresh) receipts[key]=+now;
   await kv.put('receipts',JSON.stringify(receipts));
 }
 

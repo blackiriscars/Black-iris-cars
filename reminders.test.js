@@ -10,7 +10,7 @@ test('GitHub only refreshes the schedule with minimal event data',async t=>{
     requests.push([url,options]);
     return Response.json({value:'identity'});
   });
-  const data=()=>({start:'2099-01-01T12:30',carName:'Clio 5 12345',clientName:'private'});
+  const data=()=>({start:'2099-01-01T12:30',carName:'Clio 5 12345',clientName:'Sam',location:'Rabat'});
   const db={collection:name=>({select:()=>({get:async()=>({
     docs:name==='admin_bookings'?[{id:'A',data}]:[]
   })})})};
@@ -22,5 +22,5 @@ test('GitHub only refreshes the schedule with minimal event data',async t=>{
   assert.equal(options.headers.Authorization,'Bearer identity');
   const body=JSON.parse(options.body);
   assert.ok(Number.isFinite(body.started));
-  assert.deepEqual(body,{started:body.started,events:[['A','Pickup','2099-01-01T12:30','Clio 5']]});
+  assert.deepEqual(body,{started:body.started,events:[['A','Pickup','2099-01-01T12:30','Clio 5 12345 · Sam · Rabat']]});
 });

@@ -4,7 +4,7 @@ The homepage and fleet share translations, currency conversion and booking links
 
 ## App reminders
 
-Firebase holds the admin records. The admin panel syncs a limited schedule to Cloudflare. The fleet-reminders workflow periodically refreshes that schedule from Firebase using GitHub identity. Its file path is checked by the Worker.
+Firebase holds the admin records. The admin panel syncs event IDs, times, types, vehicle labels, customer names, locations and task descriptions to Cloudflare. Lock screen previews may show these details. The 9 AM Morocco summary includes open maintenance up to ten calendar days ahead. The fleet-reminders workflow periodically refreshes that schedule from Firebase using GitHub identity. Its file path is checked by the Worker.
 
 The iris-phone-reminders Worker checks every five minutes and sends Web Push to one confirmed Black Iris device. Keep the existing ALERTS binding and IRIS_VAPID secret when deploying phone-worker.mjs and webpush-lib.mjs. Publishing the website alone does not deploy the Worker.
 

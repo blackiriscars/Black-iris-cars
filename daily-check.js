@@ -2,8 +2,8 @@ async function reconcile(db){
   const {eventsFor}=await import('./phone.mjs');
   const started=Date.now();
   const [bookings,tasks]=await Promise.all([
-    db.collection('admin_bookings').select('start','end','carName','returned').get(),
-    db.collection('service_memos').select('dueDate','description','status').get()
+    db.collection('admin_bookings').select('start','end','carName','returned','vehicle','clientName','location').get(),
+    db.collection('service_memos').select('dueDate','description','status','vehicle','vehicleName').get()
   ]);
   const rows=snap=>snap.docs.map(d=>({...d.data(),id:d.id}));
   const events=eventsFor(rows(bookings),rows(tasks));

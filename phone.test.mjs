@@ -2,19 +2,32 @@ import assert from 'node:assert/strict';
 import {plan,check,scheduleEvents} from './phone-worker.mjs';
 import {eventsFor} from './phone.mjs';
 Date.now=()=>Date.parse('2026-06-01T00:00Z');
-const events=eventsFor([{id:'A',carName:'Clio 5 12345',clientName:'private',start:'2026-06-02T09:45',end:'2026-06-02T11:00'},
+const events=eventsFor([{id:'A',carName:'Clio 5 12345',clientName:'Sam',location:'Rabat',vehicle:'v1',privateBox:'hidden',start:'2026-06-02T09:45',end:'2026-06-02T11:00'},
   {id:'B',returned:true,start:'2026-06-02T10:00'}],
-  [{id:'C',description:'Oil change Clio 5 confidential',dueDate:'2026-06-03T12:00'}]);
+  [{id:'C',vehicle:'v1',description:'Oil change',dueDate:'2026-06-03T12:00'}]);
 assert.equal(events.length,3);
-assert.doesNotMatch(JSON.stringify(events),/12345|confidential|private/);
+assert.doesNotMatch(JSON.stringify(events),/hidden/);
+assert.equal(events[0][3],'Clio 5 12345 · Sam · Rabat');
+assert.equal(events[2][3],'Clio 5 12345 · Oil change');
 const at=t=>new Date('2026-06-02T'+t+'Z');
 assert.equal(plan(at('07:59'),[]).length,0);
-assert.match(plan(at('08:00'),events)[0][1],/Pickup.*Clio 5\n.*Return.*\n.*Maintenance/);
-assert.match(plan(at('08:00'),events)[1][1],/Pickup soon/);
-assert.match(plan(at('08:30'),events)[1][1],/Pickup now/);
+assert.match(plan(at('08:00'),events)[0][1],/Pickup.*Sam.*Rabat\n.*Return.*\n.*Maintenance tomorrow/);
+assert.match(plan(at('08:00'),events)[1][1],/Pickup in 45 min/);
+assert.match(plan(at('08:30'),events)[1][1],/Pickup in 15 min/);
 assert.match(plan(at('10:01'),events).at(-1)[1],/Return overdue/);
 assert.equal(plan(new Date('2026-03-01T08:00Z'),[]).length,0);
 assert.equal(plan(new Date('2026-03-01T09:00Z'),[]).length,1);
+const tasks=eventsFor([],[
+  {id:'open',description:'Replace tires',dueDate:'2026-06-13T19:00'},
+  {id:'done',description:'Paid',dueDate:'2026-06-13T12:00',status:'done'}
+]);
+assert.equal(tasks.length,1);
+for(let d=2;d<=14;d++){
+  const summary=plan(new Date(Date.UTC(2026,5,d,8)),tasks)[0][1];
+  assert.equal(summary.includes('Replace tires'),d>=3 && d<=13);
+  if(d===3)assert.match(summary,/10 days.*13\/06 19:00/);
+}
+assert.doesNotMatch(plan(at('08:00'),[['early','Maintenance','2026-06-02T08:59','Past task']])[0][1],/Past task/);
 const store={schedule:{enabled:false,events}};
 const kv={get:k=>store[k],put:(k,v)=>store[k]=JSON.parse(v)};
 const worker=(await import('./phone-worker.mjs')).default;

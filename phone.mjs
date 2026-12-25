@@ -1,21 +1,16 @@
 const url='https://iris-phone-reminders.gamihanas0.workers.dev/';
-function model(value) {
-  const match=String(value||'').match(/\b(?:Clio(?: [45])?|Sandero|Logan|P208|208|i10|i20|Duster|Tucson|Captur|Sportage|Picanto|Kangoo|Megane|Golf|Corolla|Yaris)\b/i);
-  if(!match) return 'Check Admin';
-  const m=match[0].toLowerCase();
-  if(/^p?208$/.test(m)) return 'Peugeot 208';
-  if(/^i[12]0$/.test(m)) return 'Hyundai '+m;
-  return m[0].toUpperCase()+m.slice(1);
-}
-function task(value) {
-  const type=/vidange|oil change/i.test(value)?'Oil change':
-    /pneu|tire|tyre/i.test(value)?'Tires':
-    /frein|brake/i.test(value)?'Brakes':'Maintenance';
-  return type+' — '+model(value);
+function detail(value,limit) {
+  const text=String(value||'').replace(/[\s\u0000-\u001f]+/g,' ').trim();
+  return text.length>limit?Array.from(text).slice(0,limit-1).join('')+'…':text;
 }
 
 export function eventsFor(bookings,services) {
   const rows=[];
+  const vehicles=new Map();
+  for(const b of bookings){
+    if(b.vehicle && b.carName && (!vehicles.has(b.vehicle)||b.start>vehicles.get(b.vehicle).start))
+      vehicles.set(b.vehicle,b);
+  }
   function add(id,kind,value,label){
     if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(value))return;
     const when=value.slice(0,16);
@@ -23,10 +18,15 @@ export function eventsFor(bookings,services) {
     rows.push([id,kind,when,label]);
   }
   for(const b of bookings) if(!b.returned){
-    add(b.id,'Pickup',b.start,model(b.carName));
-    add(b.id,'Return',b.end,model(b.carName));
+    const label=[detail(b.carName,42),detail(b.clientName,36),detail(b.location,48)].filter(Boolean).join(' · ');
+    add(b.id,'Pickup',b.start,label||'See booking');
+    add(b.id,'Return',b.end,label||'See booking');
   }
-  for(const t of services) if(t.status!=='done')add(t.id,'Maintenance',t.dueDate,task(t.description));
+  for(const t of services) if(t.status!=='done'){
+    const car=t.vehicleName||vehicles.get(t.vehicle)?.carName;
+    const label=[detail(car,42),detail(t.description,96)].filter(Boolean).join(' · ');
+    add(t.id,'Maintenance',t.dueDate,label||'See task');
+  }
   return rows.sort((a,b)=>a[2].localeCompare(b[2])||a[0].localeCompare(b[0]));
 }
 
