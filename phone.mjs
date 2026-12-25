@@ -33,8 +33,7 @@ export function eventsFor(bookings,services) {
 export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
   const el=id=>document.getElementById(id);
   const dialog=el('phoneDialog'), status=el('phoneStatus');
-  let topic='iris-'+crypto.randomUUID().replaceAll('-','');
-  let enabled=false,ready=false,tested=false,last='',timer,busy=false;
+  let enabled=false,ready=false,last='',timer,busy=false;
   let attempts=0, syncedAt=0, issue='', configured=false;
   const data={};
   const renderPush=appNotifications(dialog,request,()=>enabled);
@@ -45,18 +44,14 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
 
   function render(){
     renderPush();
-    el('phoneTopic').textContent=topic;
-    el('phoneTest').disabled=!ready||busy||!online();
-    el('phoneEnable').disabled=!complete()||busy||!online()||(!tested&&!enabled);
-    el('phoneEnable').textContent=enabled?'Sync now':'I received the test · Enable alerts';
-    el('phoneOff').hidden=!enabled;
-    el('phoneOff').disabled=!ready||busy||!online();
-    el('phoneMode').textContent=enabled?'Cloud reminders · Every 5 minutes':configured?'Setup · GitHub reminders still active':'Checking settings…';
-    const saved='Saved reminders continue in the cloud.';
+    el('phoneEnable').disabled=!complete()||busy||!online();
+    el('phoneEnable').textContent=enabled?'Sync now':'Enable schedule sync';
+    el('phoneMode').textContent=enabled?'Schedule · Every 5 minutes':configured?'Schedule sync is off':'Checking settings…';
+    const saved='The last synced schedule stays in the cloud.';
     let message;
     if(!online())message='This device is offline. '+(enabled?saved+' Updates resume when connected.':'Reconnect to manage phone alerts.');
     else if(!ready)message='Waiting for Firebase. '+(enabled?saved:'');
-    else if(!enabled)message='Subscribe in ntfy and test before switching on cloud reminders.';
+    else if(!enabled)message='Enable schedule sync to set up app alerts.';
     else if(!complete())message='Waiting for booking and task changes to reach Firebase. '+saved;
     else if(issue)message=issue+' Retrying automatically. '+saved;
     else if(dirty())message='Updating the cloud schedule…';
@@ -68,7 +63,7 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
   async function request(action,events,retry=true,subscription){
     const token=await user.getIdToken(!retry);
     const r=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({action,topic,events,subscription}),signal:AbortSignal.timeout(25000),keepalive:action==='sync' && JSON.stringify(events).length<12000});
+      body:JSON.stringify({action,events,subscription}),signal:AbortSignal.timeout(25000),keepalive:action==='sync' && JSON.stringify(events).length<12000});
     if(r.status===403 && retry)return request(action,events,false,subscription);
     const result=await r.json();
     if(!r.ok||!result.ok){
@@ -78,40 +73,28 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
         delivery:'App test was not confirmed ('+(result.code||'connection failed')+'). Reopen and retry.',
         auth:'Session rejected. Sign out and sign in with the admin account.',
         firebase:'Firebase verification temporarily unavailable.',
-        ntfy:'ntfy did not confirm the test ('+(result.code||'connection failed')+').'
       };
       throw Object.assign(Error(),{display:messages[result.error]||'Phone service error '+r.status+'.'});
     }
     return result;
   }
 
-  async function run(action,automatic=false){
-    if(busy||!ready||!online()||(action==='sync'&&!complete()))return;
+  async function sync(automatic=false){
+    if(busy||!ready||!online()||!complete())return;
     clearTimeout(timer);
     busy=true;render();
     if(!automatic)status.textContent='Connecting…';
     try{
-      if(action==='test'){
-        await request('test');
-        tested=true;
-        status.textContent='ntfy accepted the test. Check your iPhone.';
-      }else if(action==='off'){
-        await request('off');
-        await setDoc(ref,{enabled:false,topic});
-        enabled=false;tested=false;last='';syncedAt=0;
-        status.textContent='Switched back to GitHub reminders.';
-      }else{
-        const events=rows();
-        const result=await request('sync',events);
-        if(!enabled && !automatic)await setDoc(ref,{enabled:true,topic});
-        last=JSON.stringify(events);
-        syncedAt=result.updated||Date.now();
-        issue='';attempts=0;
-        if(!automatic)status.textContent='Cloud schedule saved.';
-      }
+      const events=rows();
+      const result=await request('sync',events);
+      if(!enabled && !automatic)await setDoc(ref,{enabled:true},{merge:true});
+      last=JSON.stringify(events);
+      syncedAt=result.updated||Date.now();
+      issue='';attempts=0;
+      if(!automatic)status.textContent='Cloud schedule saved.';
     }catch(error){
       const reason=error.display||'Could not confirm the update.';
-      if(action==='sync' && enabled){
+      if(enabled){
         last='';attempts++;issue=reason;
         if(!automatic)status.textContent='';
       }else status.textContent=reason+' Please try again.';
@@ -124,7 +107,7 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
     clearTimeout(timer);
     if(!enabled||busy||!online()||!dirty())return;
     const delay=attempts?Math.min(120000,3000*2**Math.min(attempts-1,6)):250;
-    timer=setTimeout(()=>run('sync',true),delay);
+    timer=setTimeout(()=>sync(true),delay);
   }
   function resume(){
     attempts=0;
@@ -136,24 +119,15 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
   window.addEventListener('pageshow',resume);
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden)resume();
-    else if(enabled && dirty())run('sync',true);
+    else if(enabled && dirty())sync(true);
   });
-  el('phoneTest').onclick=()=>run('test');
-  el('phoneEnable').onclick=()=>run('sync');
-  el('phoneOff').onclick=()=>run('off');
-  el('phoneCopy').onclick=async()=>{
-    try{await navigator.clipboard.writeText(topic);status.textContent='Topic copied.'}
-    catch{status.textContent='Select and copy the topic above.'}
-  };
+  el('phoneEnable').onclick=()=>sync();
   render();
   onSnapshot(ref,{includeMetadataChanges:true},snap=>{
     const config=snap.data()||{};
     ready=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
     if(ready){
-      if(config.topic && config.topic!==topic){topic=config.topic;tested=false;last=''}
-      if(!config.topic)setDoc(ref,{topic},{merge:true}).catch(()=>{status.textContent='Could not save the setup topic.'});
       if(!configured||enabled!==!!config.enabled){
-        el('phoneSetup').open=!config.enabled;
         last='';issue='';
       }
       enabled=config.enabled===true;
@@ -181,11 +155,11 @@ function appNotifications(dialog,request,isEnabled){
     for(const b of [test,confirm,off])b.disabled=busy;
   }
   function describe(){
-    if(!isEnabled())return 'Turn on cloud reminders first.';
-    if(!supported)return (active?'Black Iris delivery is on. ':'')+'Open the Home Screen app on iOS 16.4 or later to set up this iPhone.';
+    if(!isEnabled())return 'Enable schedule sync first.';
+    if(!supported)return active?'Black Iris delivery is active on your registered device.':'Open the Home Screen app on iOS 16.4 or later to set up alerts.';
     if(Notification.permission==='denied')return 'Allow notifications for Black Iris in iPhone Settings, then reopen the app.';
-    if(here)return 'This device receives reminders directly. Keep ntfy subscribed as a backup.';
-    return active?'Another device is active. Confirm a test to replace it.':'Allow notifications and check for a Black Iris test. ntfy stays active until you confirm.';
+    if(here)return 'This device receives reminders directly.';
+    return active?'Another device is active. Confirm a test to replace it.':'Allow notifications and confirm the Black Iris test to start reminders.';
   }
   async function run(fn){
     if(busy)return;
@@ -216,6 +190,7 @@ function appNotifications(dialog,request,isEnabled){
       subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
     }
     await request('appTest',undefined,true,subscription);
+    if(here){note.textContent='Test sent. This device is already active.';return}
     pending=subscription;
     note.textContent='Only confirm if the Black Iris test appeared on this device.';
   });
@@ -226,9 +201,10 @@ function appNotifications(dialog,request,isEnabled){
     note.textContent=describe();
   });
   off.onclick=()=>run(async()=>{
+    if(!window.confirm('Pause all Black Iris notifications?'))return;
     await request('appOff');
     active=here=false;pending=null;
-    note.textContent='Reminders now go to ntfy.';
+    note.textContent='App alerts paused. Send a test to reconnect.';
   });
   return render;
 }

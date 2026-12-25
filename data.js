@@ -1,5 +1,5 @@
 // --- data.js ---
-// NOTE: Car Data is now fetched from Firebase. This file controls Translations only.
+// Shared translations, pickup labels, pricing and booking controls.
 
 const translations = {
     'en': {
@@ -163,4 +163,68 @@ function pickupLabel(value, lang) {
     if (value === 'Black Iris Cars AGENCE (Temara)') value = 'Black Iris Cars AGENCE (Rabat)';
     const labels = Object.values(pickupLabels).find(item => item.en === value);
     return translations[lang]['pickup-' + value] || labels?.[lang] || value;
+}
+
+// Shared by the homepage and fleet results.
+function publicPrice(basePrice, currency, rates) {
+    if (currency === 'EUR') return { price: (basePrice * rates.EUR).toFixed(0), symbol: '€' };
+    if (currency === 'USD') return { price: (basePrice * rates.USD).toFixed(0), symbol: '$' };
+    return { price: basePrice, symbol: '' };
+}
+
+function publicFuel(fuel) {
+    return fuel === 'Petrol' ? 'Essence' : fuel;
+}
+
+function updateAllSelectors(selector, value) {
+    document.querySelectorAll(selector).forEach(sel => sel.value = value);
+}
+
+async function refreshRates(rates) {
+    try {
+        const response = await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/mad.json', {
+            signal: AbortSignal.timeout(5000)
+        });
+        if (!response.ok) return false;
+        const { mad } = await response.json();
+        if (![mad.eur, mad.usd].every(rate => Number.isFinite(rate) && rate > 0)) return false;
+        rates.EUR = mad.eur;
+        rates.USD = mad.usd;
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function showCarDetails(currentLang, [carName, carPriceWithSymbol, carImg, carTrans, carSeats, carFuel, carDesc], rentalLocation="", rentalPickupDate="", rentalReturnDate="") {
+    const dict = translations[currentLang];
+    document.getElementById('modal-car-name').textContent = carName;
+    document.getElementById('modal-car-image').src = carImg;
+    document.getElementById('modal-transmission').textContent = carTrans;
+    document.getElementById('modal-seats-value').textContent = carSeats;
+    document.getElementById('modal-fuel').textContent = carFuel;
+    document.getElementById('modal-car-desc').textContent = carDesc;
+    document.getElementById('modal-car-price').textContent = carPriceWithSymbol;
+
+    const city = pickupLabel(rentalLocation, currentLang);
+    const mode = rentalPickupDate ? 'full' : 'concise';
+    const args = [carName, carPriceWithSymbol, city, rentalPickupDate, rentalReturnDate];
+    const whatsappMessage = dict['book-whatsapp-msg-' + mode](...args);
+    const subject = dict['book-email-subj-' + mode](carName, city);
+    const body = dict['book-email-body-' + mode](...args);
+    document.getElementById('email-link').href =
+        `mailto:blackiriscars@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    document.getElementById('whatsapp-link').href = `https://wa.me/212602020402?text=${encodeURIComponent(whatsappMessage)}`;
+    document.getElementById('contact-options').classList.add('hidden');
+    document.getElementById('modal-book-button').classList.remove('hidden');
+
+    document.getElementById('modal-book-button').onclick = () => {
+        document.getElementById('contact-options').classList.remove('hidden');
+        document.getElementById('modal-book-button').classList.add('hidden');
+    };
+
+    const modal = document.getElementById('car-detail-modal');
+    modal.classList.remove('hidden');
+    setTimeout(() => { document.getElementById('modal-detail-content').classList.remove('scale-95', 'opacity-0'); }, 10);
+    document.body.classList.add('overflow-hidden');
 }

@@ -76,14 +76,6 @@ export function plan(now,events) {
   return out;
 }
 
-async function send(topic,message) {
-  // Workers supports manual redirects. Reject 3xx below without forwarding the topic.
-  const request=new Request('https://ntfy.sh/'+topic,{method:'POST',redirect:'manual',
-    headers:{Title:'Black Iris Fleet',Priority:'high',Tags:'car'},body:message,signal:AbortSignal.timeout(12000)});
-  const res=await fetch(request);
-  if(!res.ok || !(await res.json().catch(()=>null))?.id) throw Object.assign(Error('Phone delivery unconfirmed'),{httpStatus:res.status});
-}
-
 function validEvents(events){
   return Array.isArray(events) && events.length<=5000 &&
     events.every(e=>Array.isArray(e)&&e.length===4&&e.every(v=>typeof v==='string'&&v.length<=90));
@@ -147,29 +139,31 @@ async function appAction(action,subscription,kv,secret,reply){
   return reply({},400);
 }
 
-async function deliver(kv,topic,message,secret){
-  const device=await kv.get('app-device','json');
-  if(device){
-    try {await sendPush(device,message,secret);return}
-    catch(error){
-      if([404,410].includes(error.httpStatus))await kv.delete('app-device');
-    }
-  }
-  await send(topic,message);
+export function scheduleEvents(state,backup){
+  return backup?.started>state.updated?backup.events:state.events;
 }
 
 export async function check(kv,now,secret) {
   const state=await kv.get('schedule','json');
   if(!state?.enabled) return;
   const backup=await kv.get('backup','json');
-  const pending=plan(now,backup?.started>state.updated?backup.events:state.events);
+  const pending=plan(now,scheduleEvents(state,backup));
   if(!pending.length) return;
   const receipts=await kv.get('receipts','json')||{};
   for(const k of Object.keys(receipts)) if(receipts[k]<+now-3*86400000) delete receipts[k];
   const fresh=pending.filter(([key])=>!receipts[key]);
   if(!fresh.length) return;
   const lines=fresh.map(x=>x[1]).join('\n');
-  await deliver(kv,state.topic,lines.length>1100?lines.slice(0,1050)+'\nMore in the admin panel':lines,secret);
+  const device=await kv.get('app-device','json');
+  if(!device)return;
+  try{
+    await sendPush(device,lines.length>1100?lines.slice(0,1050)+'\nMore in the admin panel':lines,secret);
+  }catch(error){
+    // Retry transient failures on the next tick. Never mark a failed push as delivered.
+    if(![404,410].includes(error.httpStatus))throw error;
+    await kv.delete('app-device');
+    return;
+  }
   for(const [key] of fresh) receipts[key]=+now;
   await kv.put('receipts',JSON.stringify(receipts));
 }
@@ -194,23 +188,14 @@ export default {
       if(!await authorized(req,kv)) return reply({error:'auth'},403);
     } catch {return reply({error:'firebase'},503)}
     try {
-      const {action,events,topic,subscription}=await req.json();
+      const {action,events,subscription}=await req.json();
       if(action?.startsWith('app'))return await appAction(action,subscription,kv,IRIS_VAPID,reply);
-      if(action==='test' && /^iris-[a-f0-9]{32}$/.test(topic)){
-        try {await send(topic,'Black Iris phone alerts · Test notification');}
-        catch(e){return reply({error:'ntfy',code:e.httpStatus||0},502)}
-        return reply({ok:true});
-      }
-      const state=await kv.get('schedule','json');
-      if(action==='status') return reply({topic:state?.topic,enabled:!!state?.enabled,updated:state?.updated});
-      if(!/^iris-[a-f0-9]{32}$/.test(topic)) return reply({},400);
-      if(action==='off' && state?.topic===topic) await kv.delete('schedule');
-      else if(action==='sync' && validEvents(events)) {
+      if(action==='sync' && validEvents(events)) {
         const updated=Date.now();
-        await kv.put('schedule',JSON.stringify({topic,events,enabled:true,updated}));
+        await kv.put('schedule',JSON.stringify({events,enabled:true,updated}));
         return reply({ok:true,updated});
-      } else return reply({},400);
-      return reply({ok:true});
+      }
+      return reply({},400);
     } catch {return reply({},503)}
   }
 };

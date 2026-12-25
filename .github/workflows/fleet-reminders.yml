@@ -1,4 +1,4 @@
-name: Fleet reminders
+name: Fleet schedule sync
 on:
   schedule:
     - cron: '7,37 * * * *'
@@ -28,9 +28,7 @@ jobs:
           cache: npm
       - run: node reminders.test.js && node phone.test.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Check due reminders and verify ntfy receipts
+      - name: Refresh Cloudflare schedule from Firebase
         env:
           FIREBASE_KEY: ${{ secrets.FIREBASE_KEY }}
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
         run: node daily-check.js

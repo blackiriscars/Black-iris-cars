@@ -18,7 +18,7 @@
     <link rel="prefetch" href="available_cars.html">
 
     <script defer src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="data.js?v=pickup3"></script>
+    <script defer src="data.js?v=shared4"></script>
 
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-2Y2MG9ZZ46"></script>
     <script>
@@ -485,10 +485,6 @@
             const detailModal = document.getElementById('car-detail-modal');
             const modalDetailContent = document.getElementById('modal-detail-content');
             const closeDetailModalBtn = document.getElementById('close-detail-modal-btn');
-            const modalBookButton = document.getElementById('modal-book-button');
-            const contactOptions = document.getElementById('contact-options');
-            const whatsappLink = document.getElementById('whatsapp-link');
-            const emailLink = document.getElementById('email-link');
 
             // --- DATE SECURITY ---
             const pickupInput = document.getElementById('pickup-date');
@@ -514,17 +510,7 @@
             });
 
             // Helper Functions
-            async function fetchRates() {
-                try {
-                    const response = await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/mad.json');
-                    const data = await response.json();
-                    if (data && data.mad) {
-                        exchangeRates.EUR = data.mad.eur;
-                        exchangeRates.USD = data.mad.usd;
-                        loadCars(); 
-                    }
-                } catch (error) { console.log('Using static rates'); }
-            }
+
 
             function getTranslation(key) {
                 if (typeof translations === 'undefined' || !translations[currentLang]) return key;
@@ -532,15 +518,7 @@
                 return (typeof translation === 'function') ? translation : (translation || key);
             }
 
-            function calculatePrice(basePrice) {
-                if (currentCurrency === 'EUR') return { price: (basePrice * exchangeRates.EUR).toFixed(0), symbol: '€' };
-                if (currentCurrency === 'USD') return { price: (basePrice * exchangeRates.USD).toFixed(0), symbol: '$' };
-                return { price: basePrice, symbol: '' };
-            }
-
-            function updateAllSelectors(selector, value) {
-                document.querySelectorAll(selector).forEach(sel => sel.value = value);
-            }
+            const calculatePrice = price => publicPrice(price, currentCurrency, exchangeRates);
 
             function setLanguage(lang) {
                 currentLang = lang;
@@ -593,7 +571,7 @@
                         
                         const transmissionText = getTranslation(car.transmission);
                         const { price, symbol } = calculatePrice(car.price);
-                        const fuelLabel = car.fuel === 'Petrol' ? 'Essence' : car.fuel;
+                        const fuelLabel = publicFuel(car.fuel);
                         const carPriceString = `${symbol}${price}${currentCurrency === 'DH' ? ' DH' : ''}`;
 
                         // Hide 9th item on mobile
@@ -655,37 +633,7 @@
             }
 
             // --- Modal Logic ---
-            window.openModal = function(carName, carPriceWithSymbol, carImg, carTrans, carSeats, carFuel, carDesc) {
-                const dict = translations[currentLang];
-                let whatsappMessage, emailSubject, emailBody;
-
-                document.getElementById('modal-car-name').textContent = carName;
-                document.getElementById('modal-car-image').src = carImg;
-                document.getElementById('modal-transmission').textContent = carTrans;
-                document.getElementById('modal-seats-value').textContent = carSeats;
-                document.getElementById('modal-fuel').textContent = carFuel;
-                document.getElementById('modal-car-desc').textContent = carDesc;
-                document.getElementById('modal-car-price').textContent = carPriceWithSymbol;
-                
-                whatsappMessage = dict['book-whatsapp-msg-concise'](carName, carPriceWithSymbol);
-                emailSubject = dict['book-email-subj-concise'](carName);
-                emailBody = dict['book-email-body-concise'](carName, carPriceWithSymbol);
-            
-                whatsappLink.href = `https://wa.me/212602020402?text=${encodeURIComponent(whatsappMessage)}`;
-                emailLink.href = `mailto:blackiriscars@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
-                
-                contactOptions.classList.add('hidden');
-                modalBookButton.classList.remove('hidden'); 
-                
-                modalBookButton.onclick = () => {
-                    contactOptions.classList.remove('hidden');
-                    modalBookButton.classList.add('hidden');
-                };
-
-                detailModal.classList.remove('hidden');
-                setTimeout(() => { modalDetailContent.classList.remove('scale-95', 'opacity-0'); }, 10);
-                document.body.classList.add('overflow-hidden');
-            }
+            window.openModal = (...args) => showCarDetails(currentLang, args);
 
             function closeModal() {
                 modalDetailContent.classList.add('scale-95', 'opacity-0');
@@ -782,7 +730,7 @@
             currentLang = savedLang;
             currentCurrency = savedCurrency;
             setLanguage(savedLang);
-            fetchRates();
+            refreshRates(exchangeRates).then(changed => { if (changed) loadCars(); });
         });
     </script>
 </body>

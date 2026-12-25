@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {plan,check} from './phone-worker.mjs';
+import {plan,check,scheduleEvents} from './phone-worker.mjs';
 import {eventsFor} from './phone.mjs';
 Date.now=()=>Date.parse('2026-06-01T00:00Z');
 const events=eventsFor([{id:'A',carName:'Clio 5 12345',clientName:'private',start:'2026-06-02T09:45',end:'2026-06-02T11:00'},
@@ -15,19 +15,8 @@ assert.match(plan(at('08:30'),events)[1][1],/Pickup now/);
 assert.match(plan(at('10:01'),events).at(-1)[1],/Return overdue/);
 assert.equal(plan(new Date('2026-03-01T08:00Z'),[]).length,0);
 assert.equal(plan(new Date('2026-03-01T09:00Z'),[]).length,1);
-let sent=0;
-global.fetch=async()=>{sent++;return Response.json({id:'receipt'})};
-const store={schedule:{enabled:true,events,topic:'mock'}};
+const store={schedule:{enabled:false,events}};
 const kv={get:k=>store[k],put:(k,v)=>store[k]=JSON.parse(v)};
-await check(kv,at('08:00'));
-await check(kv,at('08:05'));
-assert.equal(sent,1);
-store.schedule.enabled=false;
-await check(kv,at('08:30'));
-assert.equal(sent,1);
-console.log('Phone reminder tests passed');
-
-// Exercise both browser origins and the Firebase-to-ntfy handoff with mock services.
 const worker=(await import('./phone-worker.mjs')).default;
 const uid='ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
 const project='black-iris-fleet-9c64e';
@@ -42,23 +31,18 @@ async function issue(data){
   const sig=await crypto.subtle.sign(alg,pair.privateKey,new TextEncoder().encode(raw));
   return raw+'.'+Buffer.from(sig).toString('base64url');
 }
-let token,calls=0,lookups=0;
+let token,lookups=0;
 global.fetch=async url=>{
   if(typeof url==='string' && url.startsWith('https://www.googleapis.com/')){
     lookups++;
     return Response.json({keys:[jwk]},{headers:{'Cache-Control':'public, max-age=3600'}});
   }
-  assert.ok(url instanceof Request);
-  assert.equal(url.redirect,'manual');
-  assert.equal(url.method,'POST');
-  assert.ok(url.url.startsWith('https://ntfy.sh/iris-'));
-  calls++;
-  return Response.json({id:'test'});
+  throw Error('Unexpected network request');
 };
 for(const origin of ['https://www.blackiriscars.com','https://blackiriscars.com']){
   const run=method=>worker.fetch(new Request('https://example.test/',{method,
     headers:{Origin:origin,Authorization:'Bearer '+token},
-    body:method==='POST'?JSON.stringify({action:'test',topic:'iris-'+'a'.repeat(32)}):undefined}),{ALERTS:kv});
+    body:method==='POST'?JSON.stringify({action:'appStatus'}):undefined}),{ALERTS:kv});
   assert.equal((await run('OPTIONS')).headers.get('Access-Control-Allow-Origin'),origin);
   token=await issue({...claims,sub:'other'});
   assert.equal((await run('POST')).status,403);
@@ -67,18 +51,9 @@ for(const origin of ['https://www.blackiriscars.com','https://blackiriscars.com'
   token=await issue(claims);
   assert.equal((await run('POST')).status,200);
 }
-assert.equal(calls,2);
+
 assert.equal(lookups,1);
 console.log('Phone access tests passed');
-
-for(const status of [302,429,503]){
-  global.fetch=async()=>new Response(null,{status});
-  await assert.rejects(check(kvForRetry(),at('08:00')),err=>err.httpStatus===status);
-}
-function kvForRetry(){
-  return {get:key=>key==='schedule'?{enabled:true,events,topic:'mock'}:null,
-    put:()=>assert.fail('Failed deliveries must not be marked sent')};
-}
 
 // A GitHub repair may update an existing schedule only, with a dedicated identity.
 const repo='blackiriscars/Black-iris-cars';
@@ -93,27 +68,20 @@ global.fetch=async url=>{
 async function repair(changes={},started=Date.now()){
   const jwt=await issue({...identity,...changes});
   return worker.fetch(new Request(endpoint,{method:'POST',headers:{Authorization:'Bearer '+jwt},
-    body:JSON.stringify({started,events,topic:'different',enabled:true})}),{ALERTS:kv});
+    body:JSON.stringify({started,events,enabled:true})}),{ALERTS:kv});
 }
 assert.equal((await repair({ref:'refs/heads/not-main'})).status,403);
 assert.equal((await repair({workflow_ref:'other'})).status,403);
 assert.equal((await repair({aud:'other'})).status,403);
 assert.equal((await (await repair()).json()).skipped,true);
-store.schedule={enabled:true,topic:'mock',updated:Date.now()-5000,events:[]};
+store.schedule={enabled:true,updated:Date.now()-5000,events:[]};
 assert.equal((await (await repair({},Date.now()-10000)).json()).skipped,true);
 assert.equal(store.backup,undefined);
 assert.equal((await repair()).status,200);
 assert.deepEqual(store.backup.events,events);
-assert.equal(store.schedule.topic,'mock');
-delete store.receipts;
-let alerts=[];
-global.fetch=async r=>{alerts.push(await r.text());return Response.json({id:'mock'})};
-await check(kv,at('08:00'));
-assert.match(alerts[0],/Clio 5/);
-delete store.receipts;
+assert.deepEqual(scheduleEvents(store.schedule,store.backup),events);
 store.schedule.updated=Date.now()+100;
-await check(kv,at('08:00'));
-assert.doesNotMatch(alerts[1],/Clio 5/);
+assert.deepEqual(scheduleEvents(store.schedule,store.backup),[]);
 console.log('Schedule repair tests passed');
 
 // Exercise direct delivery with disposable keys, without contacting a real device.
@@ -132,10 +100,6 @@ const appRequest=(action,device=subscription)=>worker.fetch(new Request('https:/
 const deliveries=[];
 let result=201;
 global.fetch=async request=>{
-  if(request.url.startsWith('https://ntfy.sh/')){
-    deliveries.push('ntfy');
-    return Response.json({id:'mock'});
-  }
   assert.equal(request.url,subscription.endpoint);
   assert.equal(request.headers.get('Content-Encoding'),'aes128gcm');
   assert.match(request.headers.get('Authorization'),/^vapid /);
@@ -153,9 +117,14 @@ delete store.receipts;
 await check(kv,at('08:00'),secret);
 await check(kv,at('08:05'),secret);
 assert.deepEqual(deliveries,['app','app']);
-result=410;
 delete store.receipts;
-await check(kv,at('08:00'),secret);
+result=503;
+await assert.rejects(check(kv,at('08:00'),secret),err=>err.httpStatus===503);
+assert.equal(store.receipts,undefined);
+assert.ok(store['app-device']);
+result=410;
+await check(kv,at('08:05'),secret);
 assert.equal(store['app-device'],undefined);
-assert.deepEqual(deliveries,['app','app','app','ntfy']);
-console.log('App delivery, deduplication and expired subscription fallback passed');
+await check(kv,at('08:10'),secret);
+assert.deepEqual(deliveries,['app','app','app','app']);
+console.log('App delivery, deduplication, retry and expired subscription passed');

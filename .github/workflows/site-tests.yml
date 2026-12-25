@@ -13,8 +13,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Test reminders without sending
-        run: TZ=Africa/Casablanca node reminders.test.js
+      - name: Test app, schedule and public pages
+        run: node --test *.test.js *.test.mjs
       - name: Check page controls and local assets
         run: |
           python3 - <<'PY'
@@ -34,6 +34,6 @@ jobs:
               Page().feed(Path(file).read_text())
               assert set(required)<=ids,file
               print(file,'passed')
-          for file in ['data.js','admin-tools.js','daily-check.js']:
+          for file in [*Path('.').glob('*.js'), *Path('.').glob('*.mjs')]:
               subprocess.run(['node','--check',file],check=True)
           PY
