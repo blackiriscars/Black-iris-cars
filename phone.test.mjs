@@ -79,3 +79,39 @@ function kvForRetry(){
   return {get:key=>key==='schedule'?{enabled:true,events,topic:'mock'}:null,
     put:()=>assert.fail('Failed deliveries must not be marked sent')};
 }
+
+// A GitHub repair may update an existing schedule only, with a dedicated identity.
+const repo='blackiriscars/Black-iris-cars';
+const endpoint='https://iris-phone-reminders.gamihanas0.workers.dev/reconcile';
+const identity={iat:now,exp:now+180,iss:'https://token.actions.githubusercontent.com',
+  aud:endpoint,repository_id:'1086076998',repository:repo,ref:'refs/heads/main',
+  workflow_ref:repo+'/.github/workflows/fleet-reminders.yml@refs/heads/main',event_name:'schedule'};
+global.fetch=async url=>{
+  assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');
+  return Response.json({keys:[jwk]});
+};
+async function repair(changes={},started=Date.now()){
+  const jwt=await issue({...identity,...changes});
+  return worker.fetch(new Request(endpoint,{method:'POST',headers:{Authorization:'Bearer '+jwt},
+    body:JSON.stringify({started,events,topic:'different',enabled:true})}),{ALERTS:kv});
+}
+assert.equal((await repair({ref:'refs/heads/not-main'})).status,403);
+assert.equal((await repair({workflow_ref:'other'})).status,403);
+assert.equal((await repair({aud:'other'})).status,403);
+assert.equal((await (await repair()).json()).skipped,true);
+store.schedule={enabled:true,topic:'mock',updated:Date.now()-5000,events:[]};
+assert.equal((await (await repair({},Date.now()-10000)).json()).skipped,true);
+assert.equal(store.backup,undefined);
+assert.equal((await repair()).status,200);
+assert.deepEqual(store.backup.events,events);
+assert.equal(store.schedule.topic,'mock');
+delete store.receipts;
+let alerts=[];
+global.fetch=async r=>{alerts.push(await r.text());return Response.json({id:'mock'})};
+await check(kv,at('08:00'));
+assert.match(alerts[0],/Clio 5/);
+delete store.receipts;
+store.schedule.updated=Date.now()+100;
+await check(kv,at('08:00'));
+assert.doesNotMatch(alerts[1],/Clio 5/);
+console.log('Schedule repair tests passed');

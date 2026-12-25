@@ -183,12 +183,17 @@
         <form method="dialog"><button class="float-right text-sm font-bold p-2">Close</button></form>
         <h2 class="text-xl font-bold">Phone alerts</h2>
         <p id="phoneMode" class="text-sm text-teal-700 font-semibold mt-2"></p>
-        <p class="text-sm my-4">9 AM Morocco summary, pickups, returns and maintenance. Changes sync while this panel is open. Wait for sync before closing.</p>
+        <p class="text-sm my-3">Daily summary at 9 AM Morocco time, plus pickup, return and maintenance reminders.</p>
+        <div class="rounded-xl bg-slate-50 p-3 text-sm mb-3">
+            <p id="phoneConnection" role="status">Checking saved schedule…</p>
+            <p id="phoneLast" class="text-xs mt-1 text-slate-500"></p>
+        </div>
+        <details id="phoneSetup" class="mb-4 text-sm"><summary class="cursor-pointer font-semibold mb-2">Connect an iPhone</summary>
         <p class="text-sm">On your iPhone open ntfy, tap + and subscribe on ntfy.sh. Keep this topic secret. Anyone who knows it can read or post alerts.</p>
         <button id="phoneCopy" class="block text-left rounded-xl p-3 bg-slate-100 my-3 w-full"><code id="phoneTopic" class="block break-all text-sm select-all"></code><span class="text-teal-700 text-sm font-bold">Copy topic</span></button>
-        <p class="text-xs mb-3">Only event IDs, times, categories and short vehicle labels sync to Cloudflare. Alerts go through ntfy.</p>
-        <button id="phoneTest" class="border rounded-xl w-full py-3 font-bold disabled:opacity-50">Send test to iPhone</button>
-        <button id="phoneEnable" class="bg-teal-700 text-white rounded-xl w-full py-3 mt-2 font-bold disabled:opacity-50"></button>
+        <p class="text-xs mb-3">Only event IDs, times, categories and short vehicle labels sync to Cloudflare. Alerts go through ntfy.</p></details>
+        <button disabled id="phoneTest" class="border rounded-xl w-full py-3 font-bold disabled:opacity-50">Send test to iPhone</button>
+        <button disabled id="phoneEnable" class="bg-teal-700 text-white rounded-xl w-full py-3 mt-2 font-bold disabled:opacity-50"></button>
         <p role="status" id="phoneStatus" class="my-3 text-sm"></p>
         <button id="phoneOff" hidden class="text-red-700 text-sm">Switch back to GitHub reminders</button>
     </dialog>
@@ -209,7 +214,6 @@
                 <li><button type="button" data-do="go" data-id="plan" class="nav-item" id="nav-plan"><i class="fas fa-calendar-alt"></i><span>Planning</span></button></li>
                 <li><button type="button" onclick="switchTab('finance')" class="nav-item" id="nav-finance"><i class="fas fa-wallet"></i><span>Finance & Reports</span></button></li>
 
-                <li><button type="button" class="nav-item" id="phoneOpen"><i class="fas fa-mobile-alt"></i><span>Phone alerts</span><strong id="phoneWarning" hidden> · Retry sync</strong></button></li>
                 <li class="navGroup">Fleet</li>
                 <li><button type="button" data-do="go" data-id="garage" class="nav-item" id="nav-garage"><i class="fas fa-car"></i><span>My vehicles</span></button></li>
                 <li><button type="button" data-do="go" data-id="compare" class="nav-item" id="nav-compare"><i class="fas fa-chart-bar"></i><span>Compare vehicles</span></button></li>
@@ -879,7 +883,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        import {install,styleReport} from './admin-tools.js?v=4'
+        import {install,styleReport} from './admin-tools.js?v=5'
 
         const firebaseConfig = {
           apiKey: "AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs",
@@ -955,10 +959,7 @@
 
                 iris.init(user.uid).catch(e=>alert(e.message))
                 loginScreen.classList.add('hidden'); 
-                import('./phone.mjs?v=2').then(({phoneAlerts})=>{
-                    syncPhone=phoneAlerts(user,doc(db,'_fleet_notifications','phone'),{onSnapshot,setDoc});
-                    for(const [key,rows] of Object.entries(phoneData))syncPhone(key,rows);
-                }).catch(()=>{document.getElementById('phoneOpen').onclick=()=>alert('Reload to connect phone alerts.')});
+                loadPhoneAlerts(user);
                 loadCars();
                 loadBookings();
                 loadServices();
@@ -1253,14 +1254,27 @@
 
         // --- GLOBAL NOTIFICATIONS & LOADING ---
         const phoneData = {};
+        async function loadPhoneAlerts(user) {
+            try {
+                const {phoneAlerts}=await import('./phone.mjs?v=3');
+                if(auth.currentUser?.uid!==user.uid)return;
+                syncPhone=phoneAlerts(user,doc(db,'_fleet_notifications','phone'),{onSnapshot,setDoc});
+                for(const [key,rows] of Object.entries(phoneData))syncPhone(key,rows);
+            } catch {
+                document.getElementById('phoneConnection').textContent='Settings unavailable. Saved cloud reminders continue. Reload when online.';
+            }
+        }
+        function updatePhoneData(key,rows,snapshot){
+            // Never let a partially cached collection replace the cloud schedule.
+            const confirmed=!snapshot.metadata.hasPendingWrites && !snapshot.metadata.fromCache;
+            phoneData[key]=confirmed?rows:null;
+            syncPhone?.(key,phoneData[key]);
+        }
         function loadBookings() {
             onSnapshot(collection(db, bookingCollection), {includeMetadataChanges:true}, (snapshot) => {
                 allBookings = [];
                 snapshot.forEach(doc => allBookings.push({id: doc.id, ...doc.data()}));
-                if(!snapshot.metadata.hasPendingWrites && !snapshot.metadata.fromCache){
-                    phoneData.bookings=allBookings;
-                    syncPhone?.('bookings',allBookings);
-                }
+                updatePhoneData('bookings',allBookings,snapshot);
 
                 iris.update('bookings').catch(e=>alert(e.message))
                 renderBookings();
@@ -1276,10 +1290,7 @@
             onSnapshot(collection(db, serviceCollection), {includeMetadataChanges:true}, (snapshot) => {
                 allServices = [];
                 snapshot.forEach(doc => allServices.push({id: doc.id, ...doc.data()}));
-                if(!snapshot.metadata.hasPendingWrites && !snapshot.metadata.fromCache){
-                    phoneData.services=allServices;
-                    syncPhone?.('services',allServices);
-                }
+                updatePhoneData('services',allServices,snapshot);
 
                 iris.update('tasks').catch(e=>alert(e.message))
                 renderServices();

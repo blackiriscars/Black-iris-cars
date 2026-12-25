@@ -8,6 +8,7 @@ on:
     paths: ['daily-check.js', '.github/workflows/fleet-reminders.yml', 'package*.json']
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: fleet-reminders
   cancel-in-progress: false
@@ -25,7 +26,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: node reminders.test.js
+      - run: node reminders.test.js && node phone.test.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check due reminders and verify ntfy receipts
         env:

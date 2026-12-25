@@ -10,11 +10,13 @@ function bytes(s) {
 }
 function parse(s){return JSON.parse(new TextDecoder().decode(bytes(s)))}
 function importKey(jwk){return crypto.subtle.importKey('jwk',jwk,algorithm,false,['verify'])}
-async function signingKeys(kv,refresh=false){
+async function signingKeys(kv,refresh=false,github=false){
+  const key=github?'github-keys':'firebase-keys';
+  const url=github?'https://token.actions.githubusercontent.com/.well-known/jwks':keyUrl;
   const now=Date.now();
-  const cache=await kv.get('firebase-keys','json');
+  const cache=await kv.get(key,'json');
   if(cache?.expires>now+(refresh?300000:0))return cache.keys;
-  const response=await fetch(keyUrl,{headers:{Accept:'application/json'}});
+  const response=await fetch(url,{headers:{Accept:'application/json'}});
   if(!response.ok)throw Error('keys-'+response.status);
   const {keys}=await response.json();
   if(!keys?.length)throw Error('no-keys');
@@ -22,19 +24,25 @@ async function signingKeys(kv,refresh=false){
   const age=Number(response.headers.get('age')||0);
   const ttl=Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/)?.[1]||300)-age;
   if(ttl<=0)throw Error('expired-keys');
-  if(ttl>=60)await kv.put('firebase-keys',JSON.stringify({keys,expires:now+ttl*1000}),{expirationTtl:ttl});
+  if(ttl>=60)await kv.put(key,JSON.stringify({keys,expires:now+ttl*1000}),{expirationTtl:ttl});
   return keys;
 }
-async function authorized(request,kv){
+async function authorized(request,kv,github=false){
   const match=/^Bearer ([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(request.headers.get('Authorization')||'');
   if(!match)return false;
   const [,head,body,sig]=match;
   let h,p,signature;
   try {h=parse(head);p=parse(body);signature=bytes(sig)}catch{return false}
   const now=Date.now()/1000;
-  if(h?.alg!=='RS256'||!h.kid||p?.aud!==project||p.iss!=='https://securetoken.google.com/'+project||
-     p.sub!==owner||!Number.isFinite(p.exp)||!Number.isFinite(p.iat)||p.exp<=now||p.iat>now+60)return false;
-  const keys=await signingKeys(kv);
+  if(h?.alg!=='RS256'||!h.kid||!Number.isFinite(p?.exp)||!Number.isFinite(p.iat)||p.exp<=now||p.iat>now+60)return false;
+  if(github){
+    const repo='blackiriscars/Black-iris-cars';
+    if(p.iss!=='https://token.actions.githubusercontent.com'||p.aud!=='https://iris-phone-reminders.gamihanas0.workers.dev/reconcile'||
+       p.repository_id!=='1086076998'||p.repository!==repo||p.ref!=='refs/heads/main'||
+       p.workflow_ref!==repo+'/.github/workflows/fleet-reminders.yml@refs/heads/main'||
+       !['schedule','push','workflow_dispatch'].includes(p.event_name)||p.iat<now-300||p.nbf>now+60)return false;
+  }else if(p.aud!==project||p.iss!=='https://securetoken.google.com/'+project||p.sub!==owner)return false;
+  const keys=await signingKeys(kv,false,github);
   const jwk=keys.find(k=>k.kid===h.kid && k.alg==='RS256' && k.use==='sig');
   if(!jwk)return false;
   return crypto.subtle.verify(algorithm,await importKey(jwk),signature,new TextEncoder().encode(head+'.'+body));
@@ -75,10 +83,30 @@ async function send(topic,message) {
   if(!res.ok || !(await res.json().catch(()=>null))?.id) throw Object.assign(Error('Phone delivery unconfirmed'),{httpStatus:res.status});
 }
 
+function validEvents(events){
+  return Array.isArray(events) && events.length<=5000 &&
+    events.every(e=>Array.isArray(e)&&e.length===4&&e.every(v=>typeof v==='string'&&v.length<=90));
+}
+
+// The backup job can refresh events only. It cannot enable alerts, change the
+// destination, send a test, or read the owner's schedule.
+async function reconcile(req,kv){
+  if(req.method!=='POST'||!await authorized(req,kv,true))return new Response(null,{status:403});
+  const {events,started}=await req.json();
+  if(!validEvents(events)||!Number.isFinite(started)||started>Date.now()+30000||started<Date.now()-300000)
+    return new Response(null,{status:400});
+  const state=await kv.get('schedule','json');
+  if(!state?.enabled||state.updated>=started)return Response.json({ok:true,skipped:true});
+  // Store separately so a concurrent browser write always takes precedence.
+  await kv.put('backup',JSON.stringify({events,started}));
+  return Response.json({ok:true});
+}
+
 export async function check(kv,now) {
   const state=await kv.get('schedule','json');
   if(!state?.enabled) return;
-  const pending=plan(now,state.events);
+  const backup=await kv.get('backup','json');
+  const pending=plan(now,backup?.started>state.updated?backup.events:state.events);
   if(!pending.length) return;
   const receipts=await kv.get('receipts','json')||{};
   for(const k of Object.keys(receipts)) if(receipts[k]<+now-3*86400000) delete receipts[k];
@@ -98,6 +126,7 @@ export default {
     })]);
   },
   async fetch(req,{ALERTS:kv}) {
+    if(new URL(req.url).pathname==='/reconcile')return reconcile(req,kv);
     const origin=req.headers.get('Origin');
     if(!origins.has(origin)) return new Response(null,{status:403});
     const headers={'Vary':'Origin','Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type',
@@ -119,9 +148,10 @@ export default {
       if(action==='status') return reply({topic:state?.topic,enabled:!!state?.enabled,updated:state?.updated});
       if(!/^iris-[a-f0-9]{32}$/.test(topic)) return reply({},400);
       if(action==='off' && state?.topic===topic) await kv.delete('schedule');
-      else if(action==='sync' && Array.isArray(events) && events.length<=5000 &&
-        events.every(e=>Array.isArray(e)&&e.length===4&&e.every(v=>typeof v==='string'&&v.length<=90))) {
-        await kv.put('schedule',JSON.stringify({topic,events,enabled:true,updated:Date.now()}));
+      else if(action==='sync' && validEvents(events)) {
+        const updated=Date.now();
+        await kv.put('schedule',JSON.stringify({topic,events,enabled:true,updated}));
+        return reply({ok:true,updated});
       } else return reply({},400);
       return reply({ok:true});
     } catch {return reply({},503)}

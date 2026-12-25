@@ -34,69 +34,105 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
   const el=id=>document.getElementById(id);
   const dialog=el('phoneDialog'), status=el('phoneStatus');
   let topic='iris-'+crypto.randomUUID().replaceAll('-','');
-  let enabled=false, ready=false, tested=false, last='', timer, busy=false;
+  let enabled=false,ready=false,tested=false,last='',timer,busy=false;
+  let attempts=0, syncedAt=0, issue='', configured=false;
   const data={};
+  const online=()=>navigator.onLine!==false;
+  const complete=()=>ready && data.bookings && data.services;
+  const rows=()=>eventsFor(data.bookings,data.services);
+  const dirty=()=>complete() && JSON.stringify(rows())!==last;
+
   function render(){
     el('phoneTopic').textContent=topic;
-    el('phoneTest').disabled=!ready||busy;
-    el('phoneEnable').disabled=!ready||busy||(!tested&&!enabled)||!data.bookings||!data.services;
+    el('phoneTest').disabled=!ready||busy||!online();
+    el('phoneEnable').disabled=!complete()||busy||!online()||(!tested&&!enabled);
     el('phoneEnable').textContent=enabled?'Sync now':'I received the test · Enable alerts';
     el('phoneOff').hidden=!enabled;
-    el('phoneOff').disabled=busy;
-    el('phoneMode').textContent=enabled?'Active · Every 5 minutes':'Setup · GitHub reminders still active';
+    el('phoneOff').disabled=!ready||busy||!online();
+    el('phoneMode').textContent=enabled?'Cloud reminders · Every 5 minutes':configured?'Setup · GitHub reminders still active':'Checking settings…';
+    const saved='Saved reminders continue in the cloud.';
+    let message;
+    if(!online())message='This device is offline. '+(enabled?saved+' Updates resume when connected.':'Reconnect to manage phone alerts.');
+    else if(!ready)message='Waiting for Firebase. '+(enabled?saved:'');
+    else if(!enabled)message='Subscribe in ntfy and test before switching on cloud reminders.';
+    else if(!complete())message='Waiting for booking and task changes to reach Firebase. '+saved;
+    else if(issue)message=issue+' Retrying automatically. '+saved;
+    else if(dirty())message='Updating the cloud schedule…';
+    else message='Schedule synced. This device can go offline.';
+    el('phoneConnection').textContent=message;
+    el('phoneLast').textContent=syncedAt && enabled?'Last confirmed sync · '+new Date(syncedAt).toLocaleString('en-GB',{timeZone:'Africa/Casablanca',dateStyle:'medium',timeStyle:'short'})+' (Morocco)':'';
   }
+
   async function request(action,events,retry=true){
     const token=await user.getIdToken(!retry);
     const r=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({action,topic,events}),signal:AbortSignal.timeout(25000)});
+      body:JSON.stringify({action,topic,events}),signal:AbortSignal.timeout(25000),keepalive:action==='sync' && JSON.stringify(events).length<12000});
     if(r.status===403 && retry)return request(action,events,false);
-    if(!r.ok){
-      const detail=await r.json().catch(()=>({}));
+    const result=await r.json();
+    if(!r.ok||!result.ok){
       const messages={
         auth:'Session rejected. Sign out and sign in with the admin account.',
-        firebase:'The service could not reach Firebase Authentication. Retry in a minute.',
-        ntfy:'ntfy did not confirm the test ('+(detail.code||'connection failed')+'). Retry in a minute.'
+        firebase:'Firebase verification temporarily unavailable.',
+        ntfy:'ntfy did not confirm the test ('+(result.code||'connection failed')+').'
       };
-      throw Object.assign(Error(),{display:messages[detail.error]||'Phone service error '+r.status+'. Retry sync.'});
+      throw Object.assign(Error(),{display:messages[result.error]||'Phone service error '+r.status+'.'});
     }
+    return result;
   }
-  async function run(action){
-    if(busy||!ready)return;
+
+  async function run(action,automatic=false){
+    if(busy||!ready||!online()||(action==='sync'&&!complete()))return;
+    clearTimeout(timer);
     busy=true;render();
-    status.textContent='Connecting…';
+    if(!automatic)status.textContent='Connecting…';
     try{
       if(action==='test'){
         await request('test');
         tested=true;
-        status.textContent='ntfy accepted the test. Check your iPhone before enabling.';
+        status.textContent='ntfy accepted the test. Check your iPhone.';
       }else if(action==='off'){
         await request('off');
         await setDoc(ref,{enabled:false,topic});
-        enabled=false;tested=false;last='';
+        enabled=false;tested=false;last='';syncedAt=0;
         status.textContent='Switched back to GitHub reminders.';
       }else{
-        const events=eventsFor(data.bookings,data.services);
-        await request('sync',events);
-        if(!enabled) await setDoc(ref,{enabled:true,topic});
-        enabled=true;
+        const events=rows();
+        const result=await request('sync',events);
+        if(!enabled && !automatic)await setDoc(ref,{enabled:true,topic});
         last=JSON.stringify(events);
-        status.textContent='Synced '+events.length+' events at '+new Date().toLocaleTimeString();
-        el('phoneWarning').hidden=true;
+        syncedAt=result.updated||Date.now();
+        issue='';attempts=0;
+        if(!automatic)status.textContent='Cloud schedule saved.';
       }
     }catch(error){
-      status.textContent=error.display||(error.code?'Firebase error '+error.code:'Cannot reach the phone service. Check your browser network settings and retry.');
-      if(enabled||action==='sync')el('phoneWarning').hidden=false;
+      const reason=error.display||'Could not confirm the update.';
+      if(action==='sync' && enabled){
+        last='';attempts++;issue=reason;
+        if(!automatic)status.textContent='';
+      }else status.textContent=reason+' Please try again.';
     }finally{
       busy=false;render();schedule();
     }
   }
+
   function schedule(){
     clearTimeout(timer);
-    if(!enabled||busy||!data.bookings||!data.services)return;
-    if(JSON.stringify(eventsFor(data.bookings,data.services))!==last)
-      timer=setTimeout(()=>run('sync'),el('phoneWarning').hidden?1200:60000);
+    if(!enabled||busy||!online()||!dirty())return;
+    const delay=attempts?Math.min(120000,3000*2**Math.min(attempts-1,6)):250;
+    timer=setTimeout(()=>run('sync',true),delay);
   }
-  el('phoneOpen').onclick=()=>{render();dialog.showModal()};
+  function resume(){
+    attempts=0;
+    if(online()&&syncedAt && Date.now()-syncedAt>30*60000)last='';
+    render();schedule();
+  }
+  window.addEventListener('online',resume);
+  window.addEventListener('offline',()=>{clearTimeout(timer);render()});
+  window.addEventListener('pageshow',resume);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)resume();
+    else if(enabled && dirty())run('sync',true);
+  });
   el('phoneTest').onclick=()=>run('test');
   el('phoneEnable').onclick=()=>run('sync');
   el('phoneOff').onclick=()=>run('off');
@@ -104,14 +140,21 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
     try{await navigator.clipboard.writeText(topic);status.textContent='Topic copied.'}
     catch{status.textContent='Select and copy the topic above.'}
   };
-  onSnapshot(ref,snap=>{
+  render();
+  onSnapshot(ref,{includeMetadataChanges:true},snap=>{
     const config=snap.data()||{};
-    if(config.topic && config.topic!==topic){topic=config.topic;tested=false}
-    if(!config.topic && !snap.metadata?.fromCache){
-      setDoc(ref,{topic},{merge:true}).catch(()=>{status.textContent='Could not save the setup topic.'});
+    ready=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
+    if(ready){
+      if(config.topic && config.topic!==topic){topic=config.topic;tested=false;last=''}
+      if(!config.topic)setDoc(ref,{topic},{merge:true}).catch(()=>{status.textContent='Could not save the setup topic.'});
+      if(!configured||enabled!==!!config.enabled){
+        el('phoneSetup').open=!config.enabled;
+        last='';issue='';
+      }
+      enabled=config.enabled===true;
+      configured=true;
     }
-    enabled=config.enabled===true;
-    ready=true;render();schedule();
-  },()=>{status.textContent='Could not read settings. Check Firestore access.'});
-  return (key,rows)=>{data[key]=rows;render();schedule()};
+    render();schedule();
+  },()=>{ready=false;render();status.textContent='Could not read settings. Check Firestore access.'});
+  return (key,values)=>{data[key]=values;render();schedule()};
 }

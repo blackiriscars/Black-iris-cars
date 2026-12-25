@@ -563,9 +563,10 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
   function alerts() {
     const list = remindersDue(tasks());
     const heading =
-      '<div class="reminderHeading"><p>Next 10 days & overdue</p>' +
+      '<div class="reminderHeading" style="flex-wrap:wrap">' +
+      buttons("phoneSettings", '<i class="fas fa-mobile-alt"></i> Phone alerts') +
       buttons("go", "＋ Task", "service", "primary") +
-      "</div>";
+      '</div><p class="text-sm text-gray-500 mb-3">Next 10 days & overdue</p>';
     if (!loaded.has("tasks")) return heading + waiting();
     if (!list.length)
       return (
@@ -1565,6 +1566,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
     $("irisDialog").showModal();
   }
   const actions = {
+    phoneSettings: () => $("phoneDialog").showModal(),
     go,
     open,
     day: (id) => {
