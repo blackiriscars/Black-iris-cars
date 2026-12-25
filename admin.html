@@ -4,6 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Black Iris • Admin</title>
+    <link rel="manifest" href="./admin.webmanifest">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-title" content="Black Iris">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./admin-sw.js', {scope:'./admin.html'})
+                    .catch(() => console.warn('Offline launch screen unavailable.'));
+            });
+        }
+    </script>
     <meta name="theme-color" content="#14283e">
     <script>
         // The initial registration numbers arrive in a URL fragment, never
@@ -179,6 +193,7 @@
         </div>
     </div>
 
+    <div hidden role="status" id="offlineNotice" style="position:fixed;top:calc(env(safe-area-inset-top,0px) + 56px);left:50%;transform:translateX(-50%);width:max-content;max-width:94%;z-index:9999;background:#14283e;color:white;padding:6px 12px;border-radius:10px;pointer-events:none;font-size:13px">Offline · Reconnect to save changes</div>
     <dialog id="phoneDialog" style="margin:auto;width:min(92vw,420px);max-height:90dvh;border-radius:20px;padding:24px;color:#13283b">
         <form method="dialog"><button class="float-right text-sm font-bold p-2">Close</button></form>
         <h2 class="text-xl font-bold">Phone alerts</h2>
@@ -191,7 +206,12 @@
         <details id="phoneSetup" class="mb-4 text-sm"><summary class="cursor-pointer font-semibold mb-2">Connect an iPhone</summary>
         <p class="text-sm">On your iPhone open ntfy, tap + and subscribe on ntfy.sh. Keep this topic secret. Anyone who knows it can read or post alerts.</p>
         <button id="phoneCopy" class="block text-left rounded-xl p-3 bg-slate-100 my-3 w-full"><code id="phoneTopic" class="block break-all text-sm select-all"></code><span class="text-teal-700 text-sm font-bold">Copy topic</span></button>
-        <p class="text-xs mb-3">Only event IDs, times, categories and short vehicle labels sync to Cloudflare. Alerts go through ntfy.</p></details>
+        <p class="text-xs mb-3">Only event IDs, times, categories and short vehicle labels sync to Cloudflare. Alerts go through ntfy.</p>
+        <label id="setupImport" hidden class="block my-3">Unlock encrypted phone numbers and notes on this device
+            <input type="file" id="setupFile" class="block w-full text-xs mt-2">
+            <span class="block text-xs mt-2">Choose your original private setup file on a trusted device. It stays on this device. Reload after importing.</span>
+            <span role="status" id="setupResult"></span>
+        </label></details>
         <button disabled id="phoneTest" class="border rounded-xl w-full py-3 font-bold disabled:opacity-50">Send test to iPhone</button>
         <button disabled id="phoneEnable" class="bg-teal-700 text-white rounded-xl w-full py-3 mt-2 font-bold disabled:opacity-50"></button>
         <p role="status" id="phoneStatus" class="my-3 text-sm"></p>
@@ -883,7 +903,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        import {install,styleReport} from './admin-tools.js?v=5'
+        import {install,styleReport} from './admin-tools.js?v=6'
 
         const firebaseConfig = {
           apiKey: "AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs",
@@ -898,6 +918,16 @@
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
+        const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+        function updateConnection() {
+            document.getElementById('offlineNotice').hidden = !standalone || navigator.onLine;
+        }
+        function requireConnection() {
+            if (standalone && navigator.onLine === false) throw Error('Offline. Reconnect before saving.');
+        }
+        updateConnection();
+        window.addEventListener('online', updateConnection);
+        window.addEventListener('offline', updateConnection);
         
         const collectionPath = 'cars'; 
         const bookingCollection = 'admin_bookings'; 
@@ -1058,6 +1088,7 @@
         window.deleteCar = async function(id) {
             if(confirm('Permanently delete this catalogue listing? This cannot be undone.')) {
                 try {
+                    requireConnection();
                     await deleteDoc(doc(db, collectionPath, id));
                 } catch(e) {
                     alert('Error: ' + e.message);
@@ -1145,7 +1176,7 @@
                 const ref = doc(db, collectionPath, id);
                 batch.update(ref, { sortOrder: index });
             });
-            try { await batch.commit(); } catch (err) { console.error("Error saving order:", err); }
+            try { requireConnection(); await batch.commit(); } catch (err) { console.error("Error saving order:", err); }
         }
 
         const searchInput = document.getElementById('searchInput');
@@ -1201,6 +1232,7 @@
                 for (const car of carsData) {
                     batch.update(doc(db, collectionPath, car.id), {fleetDiscounts: discounts});
                 }
+                requireConnection();
                 await batch.commit();
                 if (JSON.stringify(readDiscounts()) === JSON.stringify(discounts)) {
                     delete pricingForm.dataset.editing;
@@ -1240,10 +1272,12 @@
                     updatedAt: serverTimestamp()
                 };
 
+                requireConnection();
                 if (editId) await updateDoc(doc(db, collectionPath, editId), carData);
                 else {
                     carData.fleetDiscounts = fleetSchedule(carsData);
                     carData.createdAt = serverTimestamp();
+                    requireConnection();
                     await addDoc(collection(db, collectionPath), carData);
                 }
                 resetForm(); 
@@ -1355,6 +1389,7 @@
             const date = document.getElementById('expDate').value;
             
             try {
+                requireConnection();
                 await addDoc(collection(db, expenseCollection), {
                     vehicle: document.getElementById("irisExpense").value, title, amount, date, createdAt: serverTimestamp()
                 });
@@ -1366,6 +1401,7 @@
         window.deleteExpense = async function(id) {
             if (!confirm("Permanently delete this expense? This cannot be undone.")) return;
             try {
+                requireConnection();
                 await deleteDoc(doc(db, expenseCollection, id));
             } catch(e) { alert("Could not delete this record. "+e.message); }
         }
@@ -1414,6 +1450,7 @@
             const date = document.getElementById('transDate').value;
             
             try {
+                requireConnection();
                 await addDoc(collection(db, transferCollection), {
                     title, amount, date, createdAt: serverTimestamp()
                 });
@@ -1425,6 +1462,7 @@
         window.deleteTransfer = async function(id) {
             if (!confirm("Permanently delete this bank transfer? This cannot be undone.")) return;
             try {
+                requireConnection();
                 await deleteDoc(doc(db, transferCollection, id));
             } catch(e) { alert("Could not delete this record. "+e.message); }
         }
@@ -1498,6 +1536,7 @@
                     data.status = 'pending';
                     data.createdAt = serverTimestamp();
                     data.repeatCount = 1;
+                    requireConnection();
                     await addDoc(collection(db, serviceCollection), data);
                     resetServiceForm();
                 }
@@ -1685,6 +1724,7 @@
                         });
                     }
                 }
+                requireConnection();
                 await batch.commit();
             }
         }
@@ -1692,6 +1732,7 @@
         window.deleteService = async function(id) {
             if (!confirm("Permanently delete this task? This cannot be undone.")) return;
             try {
+                requireConnection();
                 await deleteDoc(doc(db, serviceCollection, id));
                 if(document.getElementById('editingServiceId').value===id)resetServiceForm();
             } catch(e) { alert("Could not delete this record. "+e.message); }
@@ -2407,6 +2448,7 @@
                 } else {
                     data.createdAt = serverTimestamp();
                     data.returned = false;
+                    requireConnection();
                     await addDoc(collection(db, bookingCollection), data);
                 }
                 resetMemoForm();
@@ -2419,6 +2461,7 @@
             const label=[item.clientName,item.contractNumber,item.start?.slice(0,10)].filter(Boolean).join(" · ");
             if (!confirm("Permanently delete this booking?\n"+label+"\nThis cannot be undone.")) return;
             try {
+                requireConnection();
                 await deleteDoc(doc(db, bookingCollection, id));
                 if(document.getElementById('editMemoId').value===id)resetMemoForm();
                 closeBookingModal();

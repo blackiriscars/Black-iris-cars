@@ -93,11 +93,9 @@ async function hash(s) {
 }
 let key,
   plates = [];
+const setupDigest = "07b1cae81115b23ccce693c266ad50fdfeef4b72ca66986a4b9b9477b965e09a";
 async function unlock(text) {
-  if (
-    (await hash(text.trim())) !==
-    "07b1cae81115b23ccce693c266ad50fdfeef4b72ca66986a4b9b9477b965e09a"
-  )
+  if ((await hash(text.trim())) !== setupDigest)
     throw Error("Unrecognized saved settings.");
   const setup = JSON.parse(text);
   key = await crypto.subtle.importKey(
@@ -1755,6 +1753,26 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
         if (saved) await unlock(saved);
       } catch {}
       if (session !== generation) return;
+      $("phoneSetup").querySelector("summary").onclick = () => {
+        $("setupImport").hidden = !!key || $("phoneSetup").open;
+      };
+      $("setupFile").onchange = async (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+        const result = $("setupResult");
+        try {
+          if (file.size > 65536) throw Error();
+          const raw = (await file.text()).trim();
+          if (session !== generation || key) return;
+          if ((await hash(raw)) !== setupDigest || session !== generation) throw Error();
+          localStorage.setItem("irisSetup-" + uid, raw);
+          result.textContent = "Setup saved locally. Reload to unlock.";
+        } catch {
+          result.textContent = "Could not import. Check your original setup file and device storage.";
+        } finally {
+          event.target.value = "";
+        }
+      };
       ready = true;
       for (const id of ["irisPhone", "irisNotes"]) {
         $(id).closest("label").hidden = !key;
