@@ -37,12 +37,14 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
   let enabled=false,ready=false,tested=false,last='',timer,busy=false;
   let attempts=0, syncedAt=0, issue='', configured=false;
   const data={};
+  const renderPush=appNotifications(dialog,request,()=>enabled);
   const online=()=>navigator.onLine!==false;
   const complete=()=>ready && data.bookings && data.services;
   const rows=()=>eventsFor(data.bookings,data.services);
   const dirty=()=>complete() && JSON.stringify(rows())!==last;
 
   function render(){
+    renderPush();
     el('phoneTopic').textContent=topic;
     el('phoneTest').disabled=!ready||busy||!online();
     el('phoneEnable').disabled=!complete()||busy||!online()||(!tested&&!enabled);
@@ -63,14 +65,17 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
     el('phoneLast').textContent=syncedAt && enabled?'Last confirmed sync · '+new Date(syncedAt).toLocaleString('en-GB',{timeZone:'Africa/Casablanca',dateStyle:'medium',timeStyle:'short'})+' (Morocco)':'';
   }
 
-  async function request(action,events,retry=true){
+  async function request(action,events,retry=true,subscription){
     const token=await user.getIdToken(!retry);
     const r=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({action,topic,events}),signal:AbortSignal.timeout(25000),keepalive:action==='sync' && JSON.stringify(events).length<12000});
-    if(r.status===403 && retry)return request(action,events,false);
+      body:JSON.stringify({action,topic,events,subscription}),signal:AbortSignal.timeout(25000),keepalive:action==='sync' && JSON.stringify(events).length<12000});
+    if(r.status===403 && retry)return request(action,events,false,subscription);
     const result=await r.json();
     if(!r.ok||!result.ok){
       const messages={
+        inactive:'Sync your cloud schedule first and retry in a minute.',
+        device:'This push service is unsupported. Use your iPhone Home Screen app.',
+        delivery:'App test was not confirmed ('+(result.code||'connection failed')+'). Reopen and retry.',
         auth:'Session rejected. Sign out and sign in with the admin account.',
         firebase:'Firebase verification temporarily unavailable.',
         ntfy:'ntfy did not confirm the test ('+(result.code||'connection failed')+').'
@@ -157,4 +162,73 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
     render();schedule();
   },()=>{ready=false;render();status.textContent='Could not read settings. Check Firestore access.'});
   return (key,values)=>{data[key]=values;render();schedule()};
+}
+
+const applicationServerKey='BCBP-Sba2MboGTsR-93IK3lYbhBPVOxy_HG5xUvU3M4qsqCzdF39VsDf_-2cVLTp251H9x1AQ_liiULV19xRXF4';
+function appNotifications(dialog,request,isEnabled){
+  const test=document.getElementById('pushTest');
+  const confirm=document.getElementById('pushConfirm');
+  const off=document.getElementById('pushOff');
+  const note=document.getElementById('pushStatus');
+  const installed=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+  const supported=installed && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  let registration, subscription, pending, active=false, here=false, busy=false;
+  function render(){
+    test.hidden=!registration||!isEnabled()||Notification.permission==='denied';
+    test.textContent=pending?'Resend test':here?'Send Black Iris test':'Enable & send test';
+    confirm.hidden=!pending;
+    off.hidden=!active;
+    for(const b of [test,confirm,off])b.disabled=busy;
+  }
+  function describe(){
+    if(!isEnabled())return 'Turn on cloud reminders first.';
+    if(!supported)return (active?'Black Iris delivery is on. ':'')+'Open the Home Screen app on iOS 16.4 or later to set up this iPhone.';
+    if(Notification.permission==='denied')return 'Allow notifications for Black Iris in iPhone Settings, then reopen the app.';
+    if(here)return 'This device receives reminders directly. Keep ntfy subscribed as a backup.';
+    return active?'Another device is active. Confirm a test to replace it.':'Allow notifications and check for a Black Iris test. ntfy stays active until you confirm.';
+  }
+  async function run(fn){
+    if(busy)return;
+    busy=true;render();
+    try{await fn()}
+    catch(e){
+      note.textContent=e.name==='NotAllowedError'?'Allow notifications in iPhone Settings, then reopen the app.':
+        e.display||'Could not connect to app notifications. Reopen the Home Screen app and try again.';
+    }finally{busy=false;render()}
+  }
+  const refresh=()=>run(async()=>{
+    if(supported){
+      registration=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(reject,10000))]);
+      subscription=await registration.pushManager.getSubscription();
+    }
+    const state=await request('appStatus',undefined,true,subscription);
+    active=state.active;here=state.here;
+    note.textContent=describe();
+  });
+  new MutationObserver(()=>{if(dialog.open&&!pending)refresh()}).observe(dialog,{attributes:true,attributeFilter:['open']});
+  if(dialog.open)refresh();
+  test.onclick=()=>run(async()=>{
+    pending=null;
+    note.textContent='Sending a test…';
+    // iOS requires subscribe to run directly from the permission button tap.
+    if(!subscription){
+      const key=Uint8Array.from(atob(applicationServerKey.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+      subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    }
+    await request('appTest',undefined,true,subscription);
+    pending=subscription;
+    note.textContent='Only confirm if the Black Iris test appeared on this device.';
+  });
+  confirm.onclick=()=>run(async()=>{
+    if(!pending)return;
+    await request('appEnable',undefined,true,pending);
+    active=here=true;pending=null;
+    note.textContent=describe();
+  });
+  off.onclick=()=>run(async()=>{
+    await request('appOff');
+    active=here=false;pending=null;
+    note.textContent='Reminders now go to ntfy.';
+  });
+  return render;
 }

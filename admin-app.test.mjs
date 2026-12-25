@@ -32,3 +32,25 @@ const offline=await navigate(origin+app.start_url);
 assert.equal(offline.headers.get('cache-control'),'no-store');
 assert.match(await offline.text(),/Waiting for a connection/);
 console.log('Admin app manifest, icons, scope and offline launch passed.');
+
+const handlers={};
+const notices=[];
+const appWorker={
+  location:{origin},addEventListener:(name,handler)=>handlers[name]=handler,
+  registration:{showNotification:async(title,options)=>notices.push({title,...options})},
+  clients:{matchAll:async()=>[],openWindow:async path=>path}
+};
+runInNewContext(readFileSync('admin-sw.js','utf8'),{self:appWorker,URL,Response});
+let task;
+const waitUntil=promise=>{task=promise};
+handlers.push({data:{text:()=>'Pickup soon'},waitUntil});
+await task;
+assert.equal(notices[0].title,'Black Iris Cars');
+assert.equal(notices[0].body,'Pickup soon');
+assert.equal(notices[0].icon,'/apple-touch-icon.png');
+handlers.notificationclick({notification:{close(){}},waitUntil});
+assert.equal(await task,'/admin.html');
+appWorker.clients.matchAll=async()=>[{url:origin+'/admin.html',focus:async()=>true}];
+handlers.notificationclick({notification:{close(){}},waitUntil});
+assert.equal(await task,true);
+console.log('Notification display and navigation passed');

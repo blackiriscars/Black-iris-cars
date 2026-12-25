@@ -203,7 +203,14 @@
             <p id="phoneConnection" role="status">Checking saved schedule…</p>
             <p id="phoneLast" class="text-xs mt-1 text-slate-500"></p>
         </div>
-        <details id="phoneSetup" class="mb-4 text-sm"><summary class="cursor-pointer font-semibold mb-2">Connect an iPhone</summary>
+        <section id="appPush" class="my-4 border rounded-xl p-3">
+            <h3 class="font-bold">Black Iris app notifications</h3>
+            <p role="status" class="text-sm my-2" id="pushStatus">Open from your iPhone Home Screen to set up alerts.</p>
+            <button hidden id="pushTest" class="w-full bg-teal-700 text-white rounded-xl py-3 font-bold disabled:opacity-50">Enable &amp; send test</button>
+            <button hidden id="pushConfirm" class="w-full mt-2 bg-teal-700 text-white rounded-xl py-3 font-bold disabled:opacity-50">Test received · Use Black Iris</button>
+            <button hidden id="pushOff" class="mt-3 text-sm text-red-700">Use ntfy instead</button>
+        </section>
+        <details id="phoneSetup" class="mb-4 text-sm"><summary class="cursor-pointer font-semibold mb-2">ntfy backup settings</summary>
         <p class="text-sm">On your iPhone open ntfy, tap + and subscribe on ntfy.sh. Keep this topic secret. Anyone who knows it can read or post alerts.</p>
         <button id="phoneCopy" class="block text-left rounded-xl p-3 bg-slate-100 my-3 w-full"><code id="phoneTopic" class="block break-all text-sm select-all"></code><span class="text-teal-700 text-sm font-bold">Copy topic</span></button>
         <p class="text-xs mb-3">Only event IDs, times, categories and short vehicle labels sync to Cloudflare. Alerts go through ntfy.</p>
@@ -212,7 +219,7 @@
             <span class="block text-xs mt-2">Choose your original private setup file on a trusted device. It stays on this device. Reload after importing.</span>
             <span role="status" id="setupResult"></span>
         </label></details>
-        <button disabled id="phoneTest" class="border rounded-xl w-full py-3 font-bold disabled:opacity-50">Send test to iPhone</button>
+        <button disabled id="phoneTest" class="border rounded-xl w-full py-3 font-bold disabled:opacity-50">Send ntfy test</button>
         <button disabled id="phoneEnable" class="bg-teal-700 text-white rounded-xl w-full py-3 mt-2 font-bold disabled:opacity-50"></button>
         <p role="status" id="phoneStatus" class="my-3 text-sm"></p>
         <button id="phoneOff" hidden class="text-red-700 text-sm">Switch back to GitHub reminders</button>
@@ -1290,7 +1297,7 @@
         const phoneData = {};
         async function loadPhoneAlerts(user) {
             try {
-                const {phoneAlerts}=await import('./phone.mjs?v=3');
+                const {phoneAlerts}=await import('./phone.mjs?v=4');
                 if(auth.currentUser?.uid!==user.uid)return;
                 syncPhone=phoneAlerts(user,doc(db,'_fleet_notifications','phone'),{onSnapshot,setDoc});
                 for(const [key,rows] of Object.entries(phoneData))syncPhone(key,rows);

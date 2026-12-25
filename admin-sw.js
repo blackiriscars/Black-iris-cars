@@ -16,3 +16,23 @@ self.addEventListener('fetch', event => {
 <script>window.addEventListener('online',()=>location.reload())</script></body></html>`,
     {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})));
 });
+
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+
+self.addEventListener('push', event => {
+  const body = event.data?.text() || 'Open Black Iris Cars for your fleet update.';
+  event.waitUntil(self.registration.showNotification('Black Iris Cars', {
+    body, icon: '/apple-touch-icon.png', badge: '/favicon-96x96.png'
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const app = windows.find(client => new URL(client.url).pathname === '/admin.html');
+    if (app) return app.focus();
+    return self.clients.openWindow('/admin.html');
+  })());
+});

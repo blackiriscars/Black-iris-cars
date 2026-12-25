@@ -1,3 +1,4 @@
+import {buildPushPayload} from './webpush-lib.mjs';
 const origins = new Set(['https://www.blackiriscars.com','https://blackiriscars.com']);
 const project = 'black-iris-fleet-9c64e';
 const owner = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
@@ -102,7 +103,62 @@ async function reconcile(req,kv){
   return Response.json({ok:true});
 }
 
-export async function check(kv,now) {
+// One confirmed Home Screen subscription per owner, separate from schedule updates.
+function validSubscription(s){
+  try {
+    const url=new URL(s.endpoint);
+    return ['https://web.push.apple.com','https://fcm.googleapis.com','https://updates.push.services.mozilla.com'].includes(url.origin)
+      && !url.username && !url.password && url.pathname.length>1 && s.endpoint.length<4096
+      && /^[A-Za-z0-9_-]{87}$/.test(s.keys.p256dh) && /^[A-Za-z0-9_-]{22}$/.test(s.keys.auth);
+  }catch{return false}
+}
+
+async function sendPush(subscription,message,secret,ttl=1800){
+  if(!validSubscription(subscription)||!secret)throw Error('App push unavailable');
+  const payload=await buildPushPayload({data:message,options:{ttl,urgency:'high'}},subscription,JSON.parse(secret));
+  const res=await fetch(new Request(subscription.endpoint,{
+    ...payload,redirect:'manual',signal:AbortSignal.timeout(12000)
+  }));
+  if(!res.ok)throw Object.assign(Error('App delivery rejected'),{httpStatus:res.status});
+}
+
+async function appAction(action,subscription,kv,secret,reply){
+  if(action==='appStatus'){
+    const current=await kv.get('app-device','json');
+    return reply({ok:true,active:!!current,here:!!current && current.endpoint===subscription?.endpoint});
+  }
+  if(action==='appOff'){
+    await kv.delete('app-device');
+    return reply({ok:true});
+  }
+  if(!validSubscription(subscription))return reply({error:'device'},400);
+  const device={endpoint:subscription.endpoint,keys:{auth:subscription.keys.auth,p256dh:subscription.keys.p256dh}};
+  if(action==='appTest'){
+    try{await sendPush(device,'Test notification from Black Iris Cars. Return to Phone alerts to confirm.',secret,120)}
+    catch(e){return reply({error:'delivery',code:e.httpStatus||0},502)}
+    return reply({ok:true});
+  }
+  if(action==='appEnable'){
+    const schedule=await kv.get('schedule','json');
+    if(!schedule?.enabled)return reply({error:'inactive'},409);
+    await kv.put('app-device',JSON.stringify(device));
+    return reply({ok:true});
+  }
+  return reply({},400);
+}
+
+async function deliver(kv,topic,message,secret){
+  const device=await kv.get('app-device','json');
+  if(device){
+    try {await sendPush(device,message,secret);return}
+    catch(error){
+      if([404,410].includes(error.httpStatus))await kv.delete('app-device');
+    }
+  }
+  await send(topic,message);
+}
+
+export async function check(kv,now,secret) {
   const state=await kv.get('schedule','json');
   if(!state?.enabled) return;
   const backup=await kv.get('backup','json');
@@ -113,19 +169,19 @@ export async function check(kv,now) {
   const fresh=pending.filter(([key])=>!receipts[key]);
   if(!fresh.length) return;
   const lines=fresh.map(x=>x[1]).join('\n');
-  await send(state.topic,lines.length>1100?lines.slice(0,1050)+'\nMore in the admin panel':lines);
+  await deliver(kv,state.topic,lines.length>1100?lines.slice(0,1050)+'\nMore in the admin panel':lines,secret);
   for(const [key] of fresh) receipts[key]=+now;
   await kv.put('receipts',JSON.stringify(receipts));
 }
 
 export default {
   async scheduled(_,env) {
-    await Promise.all([check(env.ALERTS,new Date()),signingKeys(env.ALERTS,true).catch(async error=>{
+    await Promise.all([check(env.ALERTS,new Date(),env.IRIS_VAPID),signingKeys(env.ALERTS,true).catch(async error=>{
       const reason=/^(keys-\d+|no-keys|expired-keys)$/.test(error.message)?error.message:error.name;
       await env.ALERTS.put('key-refresh-error',JSON.stringify({reason,time:Date.now()}),{expirationTtl:600});
     })]);
   },
-  async fetch(req,{ALERTS:kv}) {
+  async fetch(req,{ALERTS:kv,IRIS_VAPID}) {
     if(new URL(req.url).pathname==='/reconcile')return reconcile(req,kv);
     const origin=req.headers.get('Origin');
     if(!origins.has(origin)) return new Response(null,{status:403});
@@ -138,7 +194,8 @@ export default {
       if(!await authorized(req,kv)) return reply({error:'auth'},403);
     } catch {return reply({error:'firebase'},503)}
     try {
-      const {action,events,topic}=await req.json();
+      const {action,events,topic,subscription}=await req.json();
+      if(action?.startsWith('app'))return await appAction(action,subscription,kv,IRIS_VAPID,reply);
       if(action==='test' && /^iris-[a-f0-9]{32}$/.test(topic)){
         try {await send(topic,'Black Iris phone alerts · Test notification');}
         catch(e){return reply({error:'ntfy',code:e.httpStatus||0},502)}

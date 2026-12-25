@@ -115,3 +115,47 @@ store.schedule.updated=Date.now()+100;
 await check(kv,at('08:00'));
 assert.doesNotMatch(alerts[1],/Clio 5/);
 console.log('Schedule repair tests passed');
+
+// Exercise direct delivery with disposable keys, without contacting a real device.
+const ec={name:'ECDSA',namedCurve:'P-256'};
+const vapid=await crypto.subtle.generateKey(ec,true,['sign','verify']);
+const rawKey=async k=>Buffer.from(await crypto.subtle.exportKey('raw',k)).toString('base64url');
+const secret=JSON.stringify({publicKey:await rawKey(vapid.publicKey),
+  privateKey:(await crypto.subtle.exportKey('jwk',vapid.privateKey)).d,subject:'mailto:test@example.org'});
+const recipient=await crypto.subtle.generateKey({...ec,name:'ECDH'},true,['deriveBits']);
+const subscription={endpoint:'https://web.push.apple.com/test',
+  keys:{p256dh:await rawKey(recipient.publicKey),auth:Buffer.alloc(16).toString('base64url')}};
+const appToken=await issue(claims);
+const appRequest=(action,device=subscription)=>worker.fetch(new Request('https://example.org/',{
+  method:'POST',headers:{Origin:'https://www.blackiriscars.com',Authorization:'Bearer '+appToken},
+  body:JSON.stringify({action,subscription:device})}),{ALERTS:kv,IRIS_VAPID:secret});
+const deliveries=[];
+let result=201;
+global.fetch=async request=>{
+  if(request.url.startsWith('https://ntfy.sh/')){
+    deliveries.push('ntfy');
+    return Response.json({id:'mock'});
+  }
+  assert.equal(request.url,subscription.endpoint);
+  assert.equal(request.headers.get('Content-Encoding'),'aes128gcm');
+  assert.match(request.headers.get('Authorization'),/^vapid /);
+  assert.equal((await request.arrayBuffer()).byteLength,4096);
+  deliveries.push('app');
+  return new Response(null,{status:result});
+};
+kv.delete=async key=>delete store[key];
+assert.equal((await appRequest('appTest',{...subscription,endpoint:'https://example.com/test'})).status,400);
+assert.equal((await appRequest('appTest')).status,200);
+assert.equal(store['app-device'],undefined);
+assert.equal((await appRequest('appEnable')).status,200);
+assert.equal((await (await appRequest('appStatus')).json()).here,true);
+delete store.receipts;
+await check(kv,at('08:00'),secret);
+await check(kv,at('08:05'),secret);
+assert.deepEqual(deliveries,['app','app']);
+result=410;
+delete store.receipts;
+await check(kv,at('08:00'),secret);
+assert.equal(store['app-device'],undefined);
+assert.deepEqual(deliveries,['app','app','app','ntfy']);
+console.log('App delivery, deduplication and expired subscription fallback passed');
