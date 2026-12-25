@@ -83,6 +83,11 @@ async function run(){
   const serviceAccount=JSON.parse(process.env.FIREBASE_KEY);
   admin.initializeApp({credential:admin.credential.cert(serviceAccount)});
   const db=admin.firestore();
+  const phone=await db.collection('_fleet_notifications').doc('phone').get();
+  if(phone.data()?.enabled===true) {
+    console.log('Phone Worker active. Skipping GitHub reminders.');
+    return;
+  }
   const rows=async query=>(await query.get()).docs.map(d=>[d.id,d.data()]);
   const bookings=await rows(db.collection('admin_bookings').where('returned','==',false));
   const services=await rows(db.collection('service_memos').where('status','!=','done'));
