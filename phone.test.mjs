@@ -26,3 +26,32 @@ store.schedule.enabled=false;
 await check(kv,at('08:30'));
 assert.equal(sent,1);
 console.log('Phone reminder tests passed');
+
+// Exercise both browser origins and the Firebase-to-ntfy handoff with mock services.
+const worker=(await import('./phone-worker.mjs')).default;
+const uid='ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
+const project='black-iris-fleet-9c64e';
+const claims={sub:uid,aud:project,iss:'https://securetoken.google.com/'+project};
+const token='mock.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.mock';
+let account='other', calls=0;
+global.fetch=async (url,opts)=>{
+  if(url.startsWith('https://identitytoolkit.googleapis.com/')){
+    assert.equal(JSON.parse(opts.body).idToken,token);
+    return Response.json({users:[{localId:account}]});
+  }
+  assert.ok(url.startsWith('https://ntfy.sh/iris-'));
+  calls++;
+  return Response.json({id:'test'});
+};
+for(const origin of ['https://www.blackiriscars.com','https://blackiriscars.com']){
+  const run=method=>worker.fetch(new Request('https://example.test/',{method,
+    headers:{Origin:origin,Authorization:'Bearer '+token},
+    body:method==='POST'?JSON.stringify({action:'test',topic:'iris-'+'a'.repeat(32)}):undefined}),{});
+  assert.equal((await run('OPTIONS')).headers.get('Access-Control-Allow-Origin'),origin);
+  account='other';
+  assert.equal((await run('POST')).status,403);
+  account=uid;
+  assert.equal((await run('POST')).status,200);
+}
+assert.equal(calls,2);
+console.log('Phone access tests passed');

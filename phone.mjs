@@ -45,11 +45,20 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
     el('phoneOff').disabled=busy;
     el('phoneMode').textContent=enabled?'Active · Every 5 minutes':'Setup · GitHub reminders still active';
   }
-  async function request(action,events){
-    const token=await user.getIdToken();
+  async function request(action,events,retry=true){
+    const token=await user.getIdToken(!retry);
     const r=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
       body:JSON.stringify({action,topic,events}),signal:AbortSignal.timeout(25000)});
-    if(!r.ok) throw Error('Phone service '+r.status);
+    if(r.status===403 && retry)return request(action,events,false);
+    if(!r.ok){
+      const detail=await r.json().catch(()=>({}));
+      const messages={
+        auth:'Session rejected. Sign out and sign in with the admin account.',
+        firebase:'The service could not reach Firebase Authentication. Retry in a minute.',
+        ntfy:'ntfy did not confirm the test ('+(detail.code||'connection failed')+'). Retry in a minute.'
+      };
+      throw Object.assign(Error(),{display:messages[detail.error]||'Phone service error '+r.status+'. Retry sync.'});
+    }
   }
   async function run(action){
     if(busy||!ready)return;
@@ -74,8 +83,8 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
         status.textContent='Synced '+events.length+' events at '+new Date().toLocaleTimeString();
         el('phoneWarning').hidden=true;
       }
-    }catch{
-      status.textContent='Could not confirm the change. Check your connection and retry.';
+    }catch(error){
+      status.textContent=error.display||(error.code?'Firebase error '+error.code:'Cannot reach the phone service. Check your browser network settings and retry.');
       if(enabled||action==='sync')el('phoneWarning').hidden=false;
     }finally{
       busy=false;render();schedule();
@@ -97,7 +106,10 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
   };
   onSnapshot(ref,snap=>{
     const config=snap.data()||{};
-    if(config.topic) topic=config.topic;
+    if(config.topic && config.topic!==topic){topic=config.topic;tested=false}
+    if(!config.topic && !snap.metadata?.fromCache){
+      setDoc(ref,{topic},{merge:true}).catch(()=>{status.textContent='Could not save the setup topic.'});
+    }
     enabled=config.enabled===true;
     ready=true;render();schedule();
   },()=>{status.textContent='Could not read settings. Check Firestore access.'});

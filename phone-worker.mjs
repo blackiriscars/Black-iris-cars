@@ -1,20 +1,24 @@
-const origin = 'https://www.blackiriscars.com';
+const origins = new Set(['https://www.blackiriscars.com','https://blackiriscars.com']);
 const project = 'black-iris-fleet-9c64e';
 const owner = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
-const decode = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c=>c.charCodeAt(0));
-
+// Firebase validates the ID token. Only the original owner's account may use the service.
+const lookup='https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs';
 async function authorized(request) {
-  try {
-    const [head,body,sig,extra] = request.headers.get('Authorization').slice(7).split('.');
-    const parse = v => JSON.parse(new TextDecoder().decode(decode(v)));
-    const h=parse(head), p=parse(body), now=Date.now()/1000;
-    if(extra!==undefined || h.alg!=='RS256' || p.sub!==owner || p.aud!==project ||
-       p.iss!=='https://securetoken.google.com/'+project || !(p.exp>now && p.iat<=now+60)) return false;
-    const {keys}=await (await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')).json();
-    const jwk=keys.find(k=>k.kid===h.kid);
-    const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
-    return crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decode(sig),new TextEncoder().encode(head+'.'+body));
-  } catch {return false}
+  const match=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(request.headers.get('Authorization')||'');
+  if(!match)return false;
+  const idToken=match[1];
+  const res=await fetch(lookup,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({idToken}),signal:AbortSignal.timeout(10000)});
+  const data=await res.json();
+  if(!res.ok){
+    if(['INVALID_ID_TOKEN','TOKEN_EXPIRED','USER_NOT_FOUND','USER_DISABLED'].includes(data.error?.message))return false;
+    throw Error('Firebase unavailable');
+  }
+  const user=data.users?.[0];
+  if(!user||user.disabled||user.localId!==owner)return false;
+  const payload=idToken.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+  const claims=JSON.parse(atob(payload.padEnd(Math.ceil(payload.length/4)*4,'=')));
+  return claims.aud===project && claims.iss==='https://securetoken.google.com/'+project && claims.sub===owner;
 }
 
 function localTime(now) {
@@ -47,7 +51,7 @@ export function plan(now,events) {
 async function send(topic,message) {
   const res=await fetch('https://ntfy.sh/'+topic,{method:'POST',redirect:'error',
     headers:{Title:'Black Iris Fleet',Priority:'high',Tags:'car'},body:message,signal:AbortSignal.timeout(12000)});
-  if(!res.ok || !(await res.json()).id) throw Error('Phone delivery unconfirmed');
+  if(!res.ok || !(await res.json()).id) throw Object.assign(Error('Phone delivery unconfirmed'),{httpStatus:res.status});
 }
 
 export async function check(kv,now) {
@@ -68,19 +72,27 @@ export async function check(kv,now) {
 export default {
   async scheduled(_,env) {await check(env.ALERTS,new Date())},
   async fetch(req,{ALERTS:kv}) {
-    const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type',
+    const origin=req.headers.get('Origin');
+    if(!origins.has(origin)) return new Response(null,{status:403});
+    const headers={'Vary':'Origin','Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type',
       'Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
     const reply=(data,status=200)=>Response.json(data,{status,headers});
-    if(req.headers.get('Origin')!==origin) return reply({},403);
     if(req.method==='OPTIONS') return reply({});
-    if(req.method!=='POST'||!await authorized(req)) return reply({},403);
+    if(req.method!=='POST') return reply({},405);
+    try {
+      if(!await authorized(req)) return reply({error:'auth'},403);
+    } catch {return reply({error:'firebase'},503)}
     try {
       const {action,events,topic}=await req.json();
+      if(action==='test' && /^iris-[a-f0-9]{32}$/.test(topic)){
+        try {await send(topic,'Black Iris phone alerts · Test notification');}
+        catch(e){return reply({error:'ntfy',code:e.httpStatus||0},502)}
+        return reply({ok:true});
+      }
       const state=await kv.get('schedule','json');
       if(action==='status') return reply({topic:state?.topic,enabled:!!state?.enabled,updated:state?.updated});
       if(!/^iris-[a-f0-9]{32}$/.test(topic)) return reply({},400);
-      if(action==='test') await send(topic,'Test received. Your Black Iris phone connection works.');
-      else if(action==='off' && state?.topic===topic) await kv.delete('schedule');
+      if(action==='off' && state?.topic===topic) await kv.delete('schedule');
       else if(action==='sync' && Array.isArray(events) && events.length<=5000 &&
         events.every(e=>Array.isArray(e)&&e.length===4&&e.every(v=>typeof v==='string'&&v.length<=90))) {
         await kv.put('schedule',JSON.stringify({topic,events,enabled:true,updated:Date.now()}));

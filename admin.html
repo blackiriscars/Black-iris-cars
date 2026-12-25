@@ -955,7 +955,7 @@
 
                 iris.init(user.uid).catch(e=>alert(e.message))
                 loginScreen.classList.add('hidden'); 
-                import('./phone.mjs').then(({phoneAlerts})=>{
+                import('./phone.mjs?v=2').then(({phoneAlerts})=>{
                     syncPhone=phoneAlerts(user,doc(db,'_fleet_notifications','phone'),{onSnapshot,setDoc});
                     for(const [key,rows] of Object.entries(phoneData))syncPhone(key,rows);
                 }).catch(()=>{document.getElementById('phoneOpen').onclick=()=>alert('Reload to connect phone alerts.')});
