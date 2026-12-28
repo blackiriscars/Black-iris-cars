@@ -2240,8 +2240,8 @@
 
         window.renderFinanceDashboard = function() {
             const overview=allDates() && paymentView==='all' && !detailsOpen && !exportPending && !totalsFailed;
-            detailsButton.hidden=!allDates() || totalsFailed;
-            detailsButton.textContent=overview?'Show details':'Hide details';
+            // Return the expanded report to its original layout.
+            detailsButton.hidden=!overview;
             detailsButton.setAttribute('aria-expanded',String(!overview));
             reportRows.hidden=overview;
             reportStatus.hidden=true;
