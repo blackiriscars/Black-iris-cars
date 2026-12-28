@@ -339,6 +339,23 @@
         }
 
         // --- 3. DATA LOADING ---
+        async function publicCars(q) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 3000);
+            try {
+                const response = await fetch('https://iris-fleet.blackiris-gps.workers.dev/cars', {signal: controller.signal, cache: 'no-store'});
+                if (!response.ok) throw Error('Fleet unavailable');
+                const cars = await response.json();
+                if (!Array.isArray(cars) || cars.some(car => !car?.id || !car.data || !('sortOrder' in car.data)))
+                    throw Error('Incomplete fleet');
+                return cars.map(({id, data}) => ({id, data: () => data}));
+            } catch {
+                return getDocs(q);
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+        
         async function loadCars() {
             if (!resultsContainer) return;
             resultsContainer.innerHTML = '<div class="col-span-full text-center py-20"><div class="loader mx-auto mb-4"></div></div>';
@@ -346,7 +363,7 @@
             try {
                 // We fetch by sortOrder to ensure the 'Recommended' list is correct from the start
                 const q = query(collection(db, "cars"), orderBy("sortOrder", "asc")); 
-                const querySnapshot = await getDocs(q);
+                const querySnapshot = await publicCars(q);
                 
                 allCars = [];
                 querySnapshot.forEach((doc) => {
