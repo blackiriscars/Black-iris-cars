@@ -659,6 +659,7 @@
                     </div>
                 </div>
 
+                <p id="reportStatus" role="status" class="quiet" hidden></p>
                 <div id="payments" class="segment" aria-label="Payment filter">
                     <button data-payment="all" aria-pressed="true">All</button>
                     <button data-payment="paid" aria-pressed="false">Paid</button>
@@ -702,6 +703,8 @@
                         </div>
                     </div>
 
+                    <button type="button" id="reportDetails" class="irisBtn" aria-expanded="false" aria-controls="reportRows">Show details</button>
+                    <div id="reportRows" hidden>
                     <h4 class="font-bold text-gray-800 mb-4">Bookings</h4>
                     <div class="overflow-x-auto custom-scroll pb-2 mb-8">
                         <table class="w-full text-left border-collapse min-w-[600px] md:min-w-0">
@@ -735,6 +738,7 @@
                             </thead>
                             <tbody id="finance-expenses-body" class="text-sm text-gray-700"></tbody>
                         </table>
+                    </div>
                     </div>
 
                 </div>
@@ -839,12 +843,8 @@
 
             if(tabName === 'bookings') window.iris?.refreshTime();
             if(tabName === 'finance') {
-                if(!document.getElementById('finStartDate').value) {
-                    document.getElementById('financePeriod').value = 'thisMonth';
-                    window.handlePeriodChange();
-                } else {
-                    renderFinanceDashboard();
-                }
+                window.resetFinanceView();
+                window.handlePeriodChange();
             }
              if(tabName === 'expenses') {
                 if(!document.getElementById('expDate').value) {
@@ -885,7 +885,10 @@
 
             document.querySelectorAll('.booking-list').forEach(l => l.classList.add('hidden'));
             document.getElementById('list-' + tab).classList.remove('hidden');
-            if(tab==="past") window.loadBookingHistory?.();
+            if(tab==="past") {
+                window.loadSectionData?.('bookingHistory');
+                window.loadBookingHistory?.();
+            }
         }
 
         window.filterService = function(tab) {
@@ -899,6 +902,7 @@
 
             document.querySelectorAll('.service-list').forEach(l => l.classList.add('hidden'));
             document.getElementById('service-list-' + tab).classList.remove('hidden');
+            if(tab==='history') window.loadSectionData?.('taskHistory');
         }
     </script>
 
@@ -906,9 +910,10 @@
     <script type="module">
         import { getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getFirestore, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        import {install,styleReport} from './admin-tools.js?v=7'
+        import {install,styleReport} from './admin-tools.js?v=8'
+        import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
         const firebaseConfig = {
           apiKey: "AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs",
@@ -948,10 +953,18 @@
         let allExpenses = [];
         let allTransfers = [];
 
+        const sources = {
+            bookings:collection(db,bookingCollection),
+            expenses:collection(db,expenseCollection),
+            transfers:collection(db,transferCollection)
+        };
+        const ownerUid = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
+        const ledger = createLedger({db,ref:doc(db,'admin_settings',ownerUid,'finance','allTime'),sources,
+            api:{doc,runTransaction,getDocsFromServer,onSnapshot,serverTimestamp,getCountFromServer,query,where}});
         const iris=window.iris=install(db,()=>({bookings:allBookings,tasks:allServices,expenses:allExpenses}),
-            renderBookings,()=>{renderServices();renderExpenses()}, updateGlobalNotifications)
+            renderBookings,()=>{renderServices();renderExpenses()}, updateGlobalNotifications, ledger.record)
         
-        // Keep each listener live after its first use so revisiting a tab is free.
+        // Reuse existing listeners when a section is revisited.
         const started = new Set();
         const ready = new Set();
         window.loadSectionData = section => {
@@ -961,13 +974,20 @@
                 started.add(key);
                 start();
             }
-            if (['finance','bank'].includes(section)) once('bank',loadTransfers);
-            if (['finance','expenses','compare','garage'].includes(section)) once('expenses',loadExpenses);
+            if (section==='finance') once('summary',loadSummary);
+            if (['bookingHistory','compare','financeDetails','removal'].includes(section)) once('bookingHistory',loadBookingHistory);
+            if (['taskHistory','compare','removal'].includes(section)) once('taskHistory',loadTaskHistory);
+            if (['financeDetails','bank'].includes(section)) once('bank',loadTransfers);
+            if (['financeDetails','expenses','compare','removal'].includes(section)) once('expenses',loadExpenses);
             if (['fleet','add-car'].includes(section)) once('fleet',loadCars);
         };
-        const financeReady = () => ['bookings','expenses','bank'].every(key => ready.has(key));
+        window.requireHistory = key => {
+            window.loadSectionData(key);
+            return ready.has(key);
+        };
+        window.historyReady = () => ready.has('taskHistory') && ready.has('bookingHistory');
+        const financeReady = () => ['bookings','bookingHistory','expenses','bank'].every(key => ready.has(key));
         let syncPhone;
-        const ownerUid = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
         const loginForm = document.getElementById('loginForm');
         const googleLogin = document.getElementById('googleLogin');
         const linkGoogle = document.getElementById('linkGoogle');
@@ -1447,35 +1467,94 @@
             phoneData[key]=confirmed?rows:null;
             syncPhone?.(key,phoneData[key]);
         }
+        // Keep a fixed boundary for the session so crossing midnight never
+        // leaves a gap. Today's returns still feed Planning and phone alerts.
+        const lastAlert = new Date(Date.now()-40*60000);
+        const moroccoDate = new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Casablanca'}).format(lastAlert);
+        const historyBoundary = [iris.now().slice(0,10),moroccoDate].sort()[0];
+        const historyErrors = new Set();
+        const options = {includeMetadataChanges:true};
+        function historyMessage(key) {
+            return historyErrors.has(key) ? 'History unavailable. Reconnect and reload.' : 'Loading history…';
+        }
+        function failed(key) {
+            ready.delete(key);
+            historyErrors.add(key);
+            if (key === 'bookingHistory') renderBookings();
+            if (key === 'taskHistory') renderServices();
+            if (key==='tasks' || key==='bookings') alert('Could not load '+key+'. Check your connection and reload.');
+            if (!document.getElementById('view-finance').classList.contains('hidden')) renderFinanceDashboard();
+        }
+        const rowsOf = snap => snap.docs.map(d=>({id:d.id,...d.data()}));
+        const merged = (live,older) => [...new Map([...older,...live].map(row=>[row.id,row])).values()];
+        let liveBookings=[], olderBookings=[], openTasks=[], doneTasks=[];
+        function drawBookings() {
+            allBookings=merged(liveBookings,olderBookings);
+            iris.update('bookings').catch(e=>alert(e.message));
+            renderBookings();
+            updateGlobalNotifications();
+            if(!document.getElementById('view-finance').classList.contains('hidden')) renderFinanceDashboard();
+        }
         function loadBookings() {
-            onSnapshot(collection(db, bookingCollection), {includeMetadataChanges:true}, (snapshot) => {
+            const active=query(sources.bookings,where('end','>=',historyBoundary));
+            onSnapshot(active,options,snapshot=>{
+                liveBookings=rowsOf(snapshot);
+                updatePhoneData('bookings',liveBookings,snapshot);
                 if (!snapshot.metadata.fromCache) ready.add('bookings');
-                allBookings = [];
-                snapshot.forEach(doc => allBookings.push({id: doc.id, ...doc.data()}));
-                updatePhoneData('bookings',allBookings,snapshot);
-
-                iris.update('bookings').catch(e=>alert(e.message))
-                renderBookings();
-                updateGlobalNotifications();
-                // Also update Finance if open
-                if(!document.getElementById('view-finance').classList.contains('hidden')) {
-                    renderFinanceDashboard();
-                }
-            });
+                drawBookings();
+            },()=>failed('bookings'));
         }
-
+        function loadBookingHistory() {
+            const past=query(sources.bookings,where('end','<',historyBoundary));
+            onSnapshot(past,options,snapshot=>{
+                olderBookings=rowsOf(snapshot);
+                if (!snapshot.metadata.fromCache) ready.add('bookingHistory');
+                drawBookings();
+            },()=>failed('bookingHistory'));
+        }
+        function drawTasks() {
+            allServices=merged(openTasks,doneTasks);
+            iris.update('tasks').catch(e=>alert(e.message));
+            renderServices();
+            updateGlobalNotifications();
+        }
+        let filteredTasks=false;
         function loadServices() {
-            onSnapshot(collection(db, serviceCollection), {includeMetadataChanges:true}, (snapshot) => {
-                allServices = [];
-                snapshot.forEach(doc => allServices.push({id: doc.id, ...doc.data()}));
-                updatePhoneData('services',allServices,snapshot);
-
-                iris.update('tasks').catch(e=>alert(e.message))
-                renderServices();
-                updateGlobalNotifications();
+            const tasks=collection(db,serviceCollection);
+            // A missing status on a legacy task meant "pending". An inequality
+            // filter would omit it. In that case use the complete original list.
+            async function hasStatus() {
+                const counts=await Promise.all([tasks,query(tasks,orderBy('status'))].map(q=>getCountFromServer(q)));
+                return counts[0].data().count===counts[1].data().count;
+            }
+            hasStatus().catch(()=>false).then(indexed=>{
+                filteredTasks=indexed;
+                if (indexed && started.has('taskHistory')) loadTaskHistory();
+                const active=indexed ? query(tasks,where('status','!=','done')) : tasks;
+                onSnapshot(active,options,snapshot=>{
+                    const rows=rowsOf(snapshot);
+                    openTasks=rows.filter(t=>t.status!=='done');
+                    if (!indexed) {
+                        doneTasks=rows.filter(t=>t.status==='done');
+                        if (!snapshot.metadata.fromCache) ready.add('taskHistory');
+                    }
+                    const reminders=openTasks.map(t=>t.vehicle && !t.vehicleName
+                        ? {...t,vehicleName:iris.vehicleName(t.vehicle)} : t);
+                    updatePhoneData('services',reminders,snapshot);
+                    drawTasks();
+                },()=>failed('tasks'));
             });
         }
-        
+        function loadTaskHistory() {
+            if (!filteredTasks) return;
+            const past=query(collection(db,serviceCollection),where('status','==','done'));
+            onSnapshot(past,options,snapshot=>{
+                doneTasks=rowsOf(snapshot);
+                if (!snapshot.metadata.fromCache) ready.add('taskHistory');
+                drawTasks();
+            },()=>failed('taskHistory'));
+        }
+
         function loadExpenses() {
             onSnapshot(collection(db, expenseCollection), {includeMetadataChanges:true}, (snapshot) => {
                 if (!snapshot.metadata.fromCache) ready.add('expenses');
@@ -1487,7 +1566,7 @@
                 if(!document.getElementById('view-finance').classList.contains('hidden')) {
                     renderFinanceDashboard();
                 }
-            });
+            },()=>failed('expenses'));
         }
 
         function loadTransfers() {
@@ -1499,7 +1578,7 @@
                 if(!document.getElementById('view-finance').classList.contains('hidden')) {
                     renderFinanceDashboard();
                 }
-            });
+            },()=>failed('bank'));
         }
 
         // --- NOTIFICATION LOGIC ---
@@ -1536,7 +1615,7 @@
             
             try {
                 requireConnection();
-                await addDoc(collection(db, expenseCollection), {
+                await ledger.add(collection(db, expenseCollection), {
                     vehicle: document.getElementById("irisExpense").value, title, amount, date, createdAt: serverTimestamp()
                 });
                 document.getElementById('expenseForm').reset();
@@ -1548,7 +1627,7 @@
             if (!confirm("Permanently delete this expense? This cannot be undone.")) return;
             try {
                 requireConnection();
-                await deleteDoc(doc(db, expenseCollection, id));
+                await ledger.remove(doc(db, expenseCollection, id));
             } catch(e) { alert("Could not delete this record. "+e.message); }
         }
 
@@ -1597,7 +1676,7 @@
             
             try {
                 requireConnection();
-                await addDoc(collection(db, transferCollection), {
+                await ledger.add(collection(db, transferCollection), {
                     title, amount, date, createdAt: serverTimestamp()
                 });
                 document.getElementById('transferForm').reset();
@@ -1609,7 +1688,7 @@
             if (!confirm("Permanently delete this bank transfer? This cannot be undone.")) return;
             try {
                 requireConnection();
-                await deleteDoc(doc(db, transferCollection, id));
+                await ledger.remove(doc(db, transferCollection, id));
             } catch(e) { alert("Could not delete this record. "+e.message); }
         }
 
@@ -1803,7 +1882,9 @@
                 });
             }
 
-            if(history.length === 0) {
+            if(!ready.has('taskHistory')) {
+                historyContainer.textContent=historyMessage('taskHistory');
+            } else if(history.length === 0) {
                 historyContainer.innerHTML = `<div class="text-center text-gray-400 py-10 border-2 border-dashed border-gray-100 rounded-2xl">No completed history.</div>`;
             } else {
                 history.forEach(item => {
@@ -1885,8 +1966,13 @@
         }
 
         // --- EXCELJS PRO EXPORT FUNCTION (FULLY REBUILT) ---
-        window.exportExcel = async function() {
-            if (!financeReady()) return;
+        window.exportExcel = function() {
+            // Always rebuild the selected report before exporting, even after
+            // its live data changed while just the summary was visible.
+            exportPending=true;
+            renderFinanceDashboard();
+        };
+        async function writeExcel() {
             const workbook = new ExcelJS.Workbook();
             const worksheet = workbook.addWorksheet('Financial Report');
 
@@ -2070,6 +2156,46 @@
 
         // --- REVISED FINANCE DASHBOARD LOGIC ---
         // Only filter the visible list. Report totals, transfer timing and Excel keep the full period.
+        let totals=null, totalsFailed=false, detailsOpen=false, exportPending=false;
+        const reportStatus=document.getElementById('reportStatus');
+        const reportRows=document.getElementById('reportRows');
+        const detailsButton=document.getElementById('reportDetails');
+        const report=document.getElementById('finance-report-container');
+        const period=document.getElementById('financePeriod');
+        const startDate=document.getElementById('finStartDate');
+        const finishDate=document.getElementById('finEndDate');
+        const exportButton=document.querySelector('#finance-controls button[onclick="exportExcel()"]');
+        const onFinance=()=>!document.getElementById('view-finance').classList.contains('hidden');
+        const allDates=()=>period.value==='allTime' && startDate.value==='2000-01-01' && finishDate.value==='2099-12-31';
+        function loadSummary() {
+            ledger.watch(value=>{
+                totals=value;
+                totalsFailed=false;
+                if (onFinance()) renderFinanceDashboard();
+            },()=>{
+                totalsFailed=true;
+                if (onFinance()) renderFinanceDashboard();
+            });
+        }
+        window.resetFinanceView=()=>{
+            detailsOpen=false;
+            exportPending=false;
+            paymentView='all';
+            period.value='allTime';
+            startDate.value='';
+        };
+        detailsButton.onclick=()=>{
+            detailsOpen=!detailsOpen;
+            renderFinanceDashboard();
+        };
+        window.loadRemovalRecords=async()=>{
+            window.loadSectionData('removal');
+            const until=Date.now()+15000;
+            while (!window.historyReady() || !ready.has('expenses')) {
+                if (Date.now()>until) throw Error('History unavailable. Reconnect before removing a vehicle.');
+                await new Promise(resolve=>setTimeout(resolve,100));
+            }
+        };
         let paymentView="all";
         document.getElementById("payments").onclick = event => {
             const button=event.target.closest("[data-payment]");
@@ -2113,10 +2239,40 @@
         }
 
         window.renderFinanceDashboard = function() {
-            const complete = financeReady();
-            document.querySelector('#finance-controls button[onclick="exportExcel()"]').disabled = !complete;
-            document.getElementById('finance-report-container').hidden = !complete;
-            if (!complete) return;
+            const overview=allDates() && paymentView==='all' && !detailsOpen && !exportPending && !totalsFailed;
+            detailsButton.hidden=!allDates() || totalsFailed;
+            detailsButton.textContent=overview?'Show details':'Hide details';
+            detailsButton.setAttribute('aria-expanded',String(!overview));
+            reportRows.hidden=overview;
+            reportStatus.hidden=true;
+            exportButton.disabled=exportPending;
+            if (overview) {
+                renderBalances([]);
+                report.hidden=!totals;
+                if (!totals) {
+                    reportStatus.hidden=false;
+                    reportStatus.textContent='Loading all-time totals…';
+                    return;
+                }
+                const grid=document.getElementById('fin-profit-grid');
+                grid.classList.remove('md:grid-cols-2','md:grid-cols-3');
+                grid.classList.add('md:grid-cols-4');
+                document.getElementById('fin-transfers-card').classList.remove('hidden');
+                document.getElementById('fin-pre-transfer-card').classList.remove('hidden');
+                document.getElementById('fin-total-transfers').innerHTML=Math.round(totals.transfers).toLocaleString()+' <span class="text-sm font-normal text-gray-400">DH</span>';
+                showMoney(totals.revenue,totals.received,totals.rest,totals.expenses,totals.transfers);
+                return;
+            }
+            window.loadSectionData('financeDetails');
+            if (!financeReady()) {
+                report.hidden=true;
+                document.getElementById('paymentList').hidden=true;
+                reportStatus.hidden=false;
+                reportStatus.textContent=['bookings','bookingHistory','expenses','bank'].some(k=>historyErrors.has(k))
+                    ? 'Report unavailable. Reconnect and reload.' : 'Loading complete report…';
+                return;
+            }
+            exportButton.disabled=false;
             const startDateVal = document.getElementById('finStartDate').value;
             const endDateVal = document.getElementById('finEndDate').value;
             const sortVal = document.getElementById('financeSort').value;
@@ -2139,76 +2295,12 @@
             let totalRest = 0;   
 
             allBookings.forEach(b => {
-                const bStartStr = b.start.split('T')[0];
-                const bEndStr = b.end.split('T')[0];
-                
-                const startIn = bStartStr >= startDateVal && bStartStr <= endDateVal;
-
-                const startD = new Date(b.start);
-                const endD = new Date(b.end);
-                const diffTime = Math.abs(endD - startD);
-                let diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                if(diffDays < 1) diffDays = 1;
-
-                const dailyPrice = Number(b.price) || 0;
-                const extraVal = Number(b.extraAmount) || 0;
-                const advanceVal = Number(b.amountReceived) || 0; 
-                
-                const fullTotal = (dailyPrice * diffDays) + extraVal; 
-                const restVal = fullTotal - advanceVal;
-
-                let periodExpected = 0;
-                let periodReceived = 0;
-                let periodRest = 0;
-                let include = false;
-
-                if (startIn) {
-                    periodExpected += advanceVal;
-                    periodReceived += advanceVal;
-                    include = true;
-                }
-
-                let restDateStr = bEndStr; 
-
-                if (b.restPaid && b.restPaidAt) {
-                    try {
-                        let d;
-                        if(b.restPaidAt.toDate) d = b.restPaidAt.toDate();
-                        else if(b.restPaidAt.seconds) d = new Date(b.restPaidAt.seconds * 1000);
-                        else d = new Date(b.restPaidAt);
-                        
-                        restDateStr = d.toISOString().split('T')[0];
-                    } catch(e) { console.log('Date parse error', e); }
-                }
-
-                const restIn = restDateStr >= startDateVal && restDateStr <= endDateVal;
-
-                if (restIn) {
-                    periodExpected += restVal;
-                    
-                    if (b.restPaid) {
-                        periodReceived += restVal;
-                    } else {
-                        periodRest += restVal;
-                    }
-                    include = true;
-                }
-                
-                if (include) {
-                    reportItems.push({
-                        ...b,
-                        displayTotal: periodExpected,
-                        displayReceived: periodReceived,
-                        displayRest: periodRest, 
-                        fullTotal: fullTotal,
-                        fullDays: diffDays,
-                        isRestPaid: b.restPaid 
-                    });
-                    
-                    totalRev += periodExpected;
-                    totalRec += periodReceived;
-                    totalRest += periodRest;
-                }
+                const part=bookingAmounts(b,startDateVal,endDateVal);
+                if (!part) return;
+                reportItems.push({...b,...part});
+                totalRev+=part.displayTotal;
+                totalRec+=part.displayReceived;
+                totalRest+=part.displayRest;
             });
 
             reportItems.sort((a,b) => {
@@ -2227,6 +2319,10 @@
             // Store items globally for the Excel Export function to use without recalculating
             window.currentFinanceReportItems = reportItems;
             window.currentFinanceTotalRev = totalRev;
+            if (exportPending) {
+                exportPending=false;
+                writeExcel().catch(e=>alert(e.message));
+            }
             renderBalances(reportItems);
             if (paymentView!=="all") return;
             
@@ -2300,6 +2396,10 @@
                 tableBody.appendChild(tr);
             });
             
+            showMoney(totalRev,totalRec,totalRest,totalExpenses,totalTransfers);
+        }
+
+        function showMoney(totalRev,totalRec,totalRest,totalExpenses,totalTransfers) {
             document.getElementById('fin-total-revenue').innerHTML = Math.round(totalRev).toLocaleString() + ' <span class="text-sm font-normal text-gray-400">DH</span>';
             document.getElementById('fin-total-received').innerHTML = Math.round(totalRec).toLocaleString() + ' <span class="text-sm font-normal text-gray-400">DH</span>';
             document.getElementById('fin-total-rest').innerHTML = Math.round(totalRest).toLocaleString() + ' <span class="text-sm font-normal text-gray-400">DH</span>';
@@ -2336,6 +2436,10 @@
             active.sort((a,b)=>a.end.localeCompare(b.end));
             upcoming.sort((a,b)=>a.start.localeCompare(b.start));
             past.sort((a,b)=>b.end.localeCompare(a.end));
+            if(searching && !window.requireHistory('bookingHistory')){
+                results.textContent=historyMessage('bookingHistory');
+                return;
+            }
             if(searching){
                 results.innerHTML='<div class="quiet">'+filtered.length+' matching booking'+(filtered.length===1?'':'s')+' across all dates</div>';
                 for(const [label,items] of [['Active',active],['Upcoming',upcoming],['History',past]]){
@@ -2376,6 +2480,10 @@
 
         function renderHistory(list) {
             const el = document.getElementById('list-past');
+            if (!window.requireHistory('bookingHistory')) {
+                el.textContent=historyMessage('bookingHistory');
+                return;
+            }
             el.innerHTML = '';
             if(list.length === 0) {
                 el.innerHTML = `<div class="text-center py-10 border-2 border-dashed border-gray-100 rounded-2xl text-gray-400">No history found.</div>`;
@@ -2600,7 +2708,7 @@
                     data.createdAt = serverTimestamp();
                     data.returned = false;
                     requireConnection();
-                    await addDoc(collection(db, bookingCollection), data);
+                    await ledger.add(collection(db, bookingCollection), data);
                 }
                 resetMemoForm();
             } catch(e) { alert("Error saving memo: " + e.message); } finally {submit.disabled=false}
@@ -2613,7 +2721,7 @@
             if (!confirm("Permanently delete this booking?\n"+label+"\nThis cannot be undone.")) return;
             try {
                 requireConnection();
-                await deleteDoc(doc(db, bookingCollection, id));
+                await ledger.remove(doc(db, bookingCollection, id));
                 if(document.getElementById('editMemoId').value===id)resetMemoForm();
                 closeBookingModal();
             } catch(e) { alert("Could not delete this record. "+e.message); }

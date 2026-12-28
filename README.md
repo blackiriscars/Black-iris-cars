@@ -27,4 +27,14 @@ CREATE TABLE IF NOT EXISTS fleet(id INTEGER PRIMARY KEY, version TEXT, cars TEXT
 
 ## Dashboard reads
 
-Bookings and tasks still load for the agenda, availability, history and phone reminders. Inventory, expenses and transfers subscribe once per session on first use. Vehicle comparison and removal need expenses. Finance waits for bookings, transfers and expenses before generating totals or enabling Excel.
+At login, the panel listens for bookings ending today or later, including today's earlier returns for Planning, and for unfinished tasks. It includes the alert window around midnight. The boundary is fixed per session. The panel checks task status coverage with two counts. Legacy tasks without status require the original full task query to avoid silently dropping an open reminder.
+
+History, cross-date search, past planning, comparisons, report details, Excel and vehicle removal request the records they need. The two historical listeners are independent and reused. Planning or vehicle setup can also request booking history to reconstruct an original roster if no saved roster is available. Only live bookings and open tasks feed the phone schedule.
+
+## All-time finance
+
+Finance opens with the seven existing totals. Show details, payment filters, other dates and Excel load the full booking, expense and transfer report. Completed maintenance is separate and does not count as an office expense.
+
+The first All Time view reads the three financial collections once and saves a private summary at `admin_settings/{uid}/finance/allTime`. It contains totals, counts, schema, time zone, revision and a server timestamp. It contains no client data. Subsequent sessions listen to one summary document and verify three counts and two booking timestamps using aggregation queries. Aggregate read cost grows with the size of the index. Financial writes update their source and summary in the same transaction. A concurrent change prevents an older full calculation from replacing new totals.
+
+Use the current admin version for all edits. Count and timestamp checks detect many legacy changes but cannot detect every out-of-band change such as an expense amount edited directly in Firebase. If restoring or editing data outside the app, invalidate the derived summary by clearing its schema field. The next connected Finance view will rebuild it. A device in another time zone can use the detailed calculation for local rental-day accuracy.

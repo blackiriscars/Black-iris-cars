@@ -327,7 +327,7 @@ const labels = {
   compare: "Compare vehicles",
   alerts: "Notifications",
 };
-export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
+export function install(db, state, refresh, refreshVehicleLists, refreshClock, recordMoney) {
   let dayOffset = 0,
     privateInfo = {},
     current = "",
@@ -451,6 +451,10 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
   });
   function go(page) {
     window.loadSectionData?.(page);
+    // A legacy installation may have no saved original roster. Only the
+    // verified full set of historical plates can restore its mapping.
+    if (["garage","plan"].includes(page) && loaded.has("vehicles") && !plates.length)
+      window.loadSectionData("bookingHistory");
     current = page;
     if (page === "plan") {
       anchor = today();
@@ -739,6 +743,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
   function availability() {
     if (!synced() || vehicleIssue) return waiting();
     const [from, until] = planningInterval();
+    if (from && from.slice(0,10)<today() && !window.requireHistory('bookingHistory')) return waiting();
     if (!Number.isFinite(ms(from)) || !Number.isFinite(ms(until)))
       return '<p class="rangeError">Choose pickup and return dates and times.</p>';
     if (ms(from) >= ms(until))
@@ -929,7 +934,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
       "</select>" +
       buttons("planBooking", "＋ Booking", "", "primary") +
       "</div>";
-    if (!synced()) return head + waiting();
+    if (!synced() || (anchor<today() && !window.requireHistory('bookingHistory'))) return head + waiting();
     const begin = anchor + "T00:00",
       end = shift(anchor, 1) + "T00:00";
     const groups = {
@@ -1139,6 +1144,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
         ? String(n)
         : money(n);
   function compare() {
+    if (!window.historyReady()) return waiting();
     if (!synced() || !loaded.has("expenses")) return waiting();
     const list = stats().sort((a, b) => b.values[metric] - a.values[metric]);
     if (!list.length)
@@ -1287,7 +1293,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
   }
   const removalRef = (id) => doc(vehicles, "removed-" + id);
   function checkFleet() {
-    if (!synced() || vehicleIssue || !loaded.has("expenses"))
+    if (!synced() || vehicleIssue || !loaded.has("expenses") || !window.historyReady())
       throw Error(
         vehicleIssue || "Wait for your cars and bookings to finish loading.",
       );
@@ -1315,6 +1321,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
     );
   }
   async function deleteVehicle(id) {
+    await window.loadRemovalRecords();
     removalCheck(id);
     const title = name(id);
     if (
@@ -1451,6 +1458,11 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
         editingVersion !== canon(old)
       )
         throw Error("This booking changed. Reopen it before saving.");
+      if (ref.parent.id === "admin_bookings") {
+        const after = {...old, ...patch};
+        if (patch.restPaid && patch.restPaidAt) after.restPaidAt = new Date();
+        await recordMoney(tx,ref,old,after);
+      }
       tx.set(ref, patch, { merge: true });
     });
   }
@@ -1791,6 +1803,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
     matchesBooking,
     bookingLabel: rentalLabel,
     bookingName,
+    vehicleName: name,
     vehicleParts,
     remindersDue,
     selectVehicle,
