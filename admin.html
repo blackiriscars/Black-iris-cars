@@ -803,6 +803,7 @@
             document.querySelector('main>.custom-scroll').scrollTop = 0;
 
 
+            window.loadSectionData?.(tabName);
             if(tabName!=='tools') window.iris?.leave()
             const sidebar = document.getElementById('sidebar');
             const overlay = document.getElementById('mobileOverlay');
@@ -907,7 +908,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        import {install,styleReport} from './admin-tools.js?v=6'
+        import {install,styleReport} from './admin-tools.js?v=7'
 
         const firebaseConfig = {
           apiKey: "AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs",
@@ -950,6 +951,21 @@
         const iris=window.iris=install(db,()=>({bookings:allBookings,tasks:allServices,expenses:allExpenses}),
             renderBookings,()=>{renderServices();renderExpenses()}, updateGlobalNotifications)
         
+        // Keep each listener live after its first use so revisiting a tab is free.
+        const started = new Set();
+        const ready = new Set();
+        window.loadSectionData = section => {
+            if (!currentUser) return;
+            function once(key, start) {
+                if (started.has(key)) return;
+                started.add(key);
+                start();
+            }
+            if (['finance','bank'].includes(section)) once('bank',loadTransfers);
+            if (['finance','expenses','compare','garage'].includes(section)) once('expenses',loadExpenses);
+            if (['fleet','add-car'].includes(section)) once('fleet',loadCars);
+        };
+        const financeReady = () => ['bookings','expenses','bank'].every(key => ready.has(key));
         let syncPhone;
         const ownerUid = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
         const loginForm = document.getElementById('loginForm');
@@ -1005,16 +1021,14 @@
                 }
                 linkGoogle.classList.toggle('hidden', user.providerData.some(p => p.providerId === 'google.com'));
                 loginForm.reset();
+                if (currentUser?.uid === user.uid) return;
                 currentUser = user;
 
                 iris.init(user.uid).catch(e=>alert(e.message))
                 loginScreen.classList.add('hidden'); 
                 loadPhoneAlerts(user);
-                loadCars();
                 loadBookings();
                 loadServices();
-                loadExpenses();
-                loadTransfers();
             } else {
                 if(currentUser){iris.lock();location.reload();return}
                 currentUser = null;
@@ -1066,7 +1080,9 @@
         }
 
         // --- FILTERING LOGIC ---
+        let pendingFleetFilter = '';
         window.showAllFleet = function() {
+            pendingFleetFilter = '';
             switchTab('fleet');
             document.getElementById('fleetTitle').innerText = 'Fleet Inventory (All)';
             document.getElementById('searchInput').value = ''; 
@@ -1074,6 +1090,7 @@
         }
 
         window.showFilteredFleet = function(status) {
+            if (!ready.has('fleet')) pendingFleetFilter = status;
             switchTab('fleet');
             document.getElementById('fleetTitle').innerText = `Fleet Inventory (${status})`;
             document.getElementById('searchInput').value = ''; 
@@ -1109,45 +1126,72 @@
             if(confirm('Permanently delete this catalogue listing? This cannot be undone.')) {
                 try {
                     requireConnection();
-                    await deleteDoc(doc(db, collectionPath, id));
+                    await saveFleet(() => deleteDoc(doc(db, collectionPath, id)));
                 } catch(e) {
                     alert('Error: ' + e.message);
                 }
             }
         };
 
-        // Publish only confirmed server changes. Ignore local writes and offline snapshots.
-        let publishedFleet = null;
-        let fleetRevision = 0;
-        async function publishFleet(snapshot) {
-            if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
-            const fingerprint = JSON.stringify(snapshot.docs.map(d => [d.id, d.data()]));
-            if (publishedFleet === fingerprint) return;
-            publishedFleet = fingerprint;
-            const revision = ++fleetRevision;
+        // Temporarily use the original public query during an inventory edit.
+        // Each edit has its own ID so overlapping saves cannot release each other.
+        async function fleetRequest(action, edit) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), action === 'begin' ? 3000 : 8000);
+            try {
+                const token = await auth.currentUser.getIdToken();
+                const response = await fetch('https://iris-fleet.blackiris-gps.workers.dev/' + action + '?edit=' + edit, {
+                    method: 'POST', redirect: 'error', signal: controller.signal, keepalive: true,
+                    headers: {Authorization: 'Bearer ' + token}
+                });
+                return response.ok;
+            } catch {
+                return false;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        async function finishFleetEdit(edit) {
             for (const delay of [0, 1000, 5000, 15000, 60000]) {
                 if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-                if (revision !== fleetRevision || auth.currentUser?.uid !== ownerUid) return;
-                const controller = new AbortController();
-                const timer = setTimeout(() => controller.abort(), 8000);
-                try {
-                    const token = await auth.currentUser.getIdToken();
-                    const response = await fetch('https://iris-fleet.blackiris-gps.workers.dev/sync', {
-                        method: 'POST', redirect: 'error', signal: controller.signal, keepalive: true,
-                        headers: {Authorization: 'Bearer ' + token}
-                    });
-                    if (response.ok) return;
-                } catch {
-                    // Retry without interfering with the existing save or rendering code.
-                } finally { clearTimeout(timer); }
+                if (auth.currentUser?.uid !== ownerUid) return;
+                if (await fleetRequest('sync', edit)) return;
             }
-            if (revision === fleetRevision) publishedFleet = null;
+            console.warn('Fleet refresh deferred until the scheduled check.');
+        }
+
+        // Keep rapid drag operations in the order the administrator made them.
+        let fleetQueue = Promise.resolve();
+        function saveFleet(write) {
+            const result = fleetQueue.then(() => commitFleet(write));
+            fleetQueue = result.catch(() => {});
+            return result;
+        }
+
+        async function commitFleet(write) {
+            const edit = crypto.randomUUID();
+            await fleetRequest('begin', edit);
+            try {
+                requireConnection();
+                return await write();
+            } finally {
+                // Keep the edit usable even during a Cloudflare outage.
+                void finishFleetEdit(edit);
+            }
         }
 
         function loadCars() {
+            document.getElementById('submitBtn').disabled = true;
+            pricingButton.disabled = true;
             const loading = document.getElementById('loading');
-            onSnapshot(collection(db, collectionPath), {includeMetadataChanges:true}, publishFleet);
             onSnapshot(collection(db, collectionPath), (snapshot) => {
+                const firstLoad = !ready.has('fleet');
+                ready.add('fleet');
+                if (firstLoad) {
+                    document.getElementById('submitBtn').disabled = false;
+                    pricingButton.disabled = snapshot.docs.length === 0;
+                }
                 if(loading) loading.classList.add('hidden');
                 carsData = [];
                 snapshot.forEach(doc => carsData.push({ id: doc.id, ...doc.data() }));
@@ -1160,7 +1204,9 @@
                 }
                 carsData.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
                 updateStats();
-                renderCars(carsData);
+                if (firstLoad && searchInput.value) searchInput.dispatchEvent(new Event('input'));
+                else if (firstLoad && pendingFleetFilter) renderCars(carsData.filter(c => c.status === pendingFleetFilter));
+                else renderCars(carsData);
             });
         }
 
@@ -1176,6 +1222,7 @@
             const grid = document.getElementById('carsGrid');
             if(!grid) return;
             grid.innerHTML = '';
+            if(!ready.has('fleet')) return;
             if(list.length === 0) { grid.innerHTML = `<div class="col-span-full text-center text-gray-400 py-10">No cars found.</div>`; return; }
             
             list.forEach((car) => {
@@ -1225,7 +1272,7 @@
                 const ref = doc(db, collectionPath, id);
                 batch.update(ref, { sortOrder: index });
             });
-            try { requireConnection(); await batch.commit(); } catch (err) { console.error("Error saving order:", err); }
+            try { requireConnection(); await saveFleet(() => batch.commit()); } catch (err) { console.error("Error saving order:", err); }
         }
 
         const searchInput = document.getElementById('searchInput');
@@ -1282,7 +1329,7 @@
                     batch.update(doc(db, collectionPath, car.id), {fleetDiscounts: discounts});
                 }
                 requireConnection();
-                await batch.commit();
+                await saveFleet(() => batch.commit());
                 if (JSON.stringify(readDiscounts()) === JSON.stringify(discounts)) {
                     delete pricingForm.dataset.editing;
                     pricingStatus.textContent = 'Saved for all cars.';
@@ -1297,6 +1344,7 @@
         document.getElementById('addCarForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             if(!currentUser) return;
+            if (!ready.has('fleet')) return;
             const btn = document.getElementById('submitBtn');
             const originalText = btn.innerText;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
@@ -1322,12 +1370,12 @@
                 };
 
                 requireConnection();
-                if (editId) await updateDoc(doc(db, collectionPath, editId), carData);
+                if (editId) await saveFleet(() => updateDoc(doc(db, collectionPath, editId), carData));
                 else {
                     carData.fleetDiscounts = fleetSchedule(carsData);
                     carData.createdAt = serverTimestamp();
                     requireConnection();
-                    await addDoc(collection(db, collectionPath), carData);
+                    await saveFleet(() => addDoc(collection(db, collectionPath), carData));
                 }
                 resetForm(); 
                 window.switchTab('fleet', false); 
@@ -1339,7 +1387,7 @@
         const phoneData = {};
         async function loadPhoneAlerts(user) {
             try {
-                const {phoneAlerts}=await import('./phone.mjs?v=6');
+                const {phoneAlerts}=await import('./phone.mjs?v=7');
                 if(auth.currentUser?.uid!==user.uid)return;
                 syncPhone=phoneAlerts(user,doc(db,'_fleet_notifications','phone'),{onSnapshot,setDoc});
                 for(const [key,rows] of Object.entries(phoneData))syncPhone(key,rows);
@@ -1355,6 +1403,7 @@
         }
         function loadBookings() {
             onSnapshot(collection(db, bookingCollection), {includeMetadataChanges:true}, (snapshot) => {
+                if (!snapshot.metadata.fromCache) ready.add('bookings');
                 allBookings = [];
                 snapshot.forEach(doc => allBookings.push({id: doc.id, ...doc.data()}));
                 updatePhoneData('bookings',allBookings,snapshot);
@@ -1382,7 +1431,8 @@
         }
         
         function loadExpenses() {
-            onSnapshot(collection(db, expenseCollection), (snapshot) => {
+            onSnapshot(collection(db, expenseCollection), {includeMetadataChanges:true}, (snapshot) => {
+                if (!snapshot.metadata.fromCache) ready.add('expenses');
                 allExpenses = [];
                 snapshot.forEach(doc => allExpenses.push({id: doc.id, ...doc.data()}));
 
@@ -1395,7 +1445,8 @@
         }
 
         function loadTransfers() {
-            onSnapshot(collection(db, transferCollection), (snapshot) => {
+            onSnapshot(collection(db, transferCollection), {includeMetadataChanges:true}, (snapshot) => {
+                if (!snapshot.metadata.fromCache) ready.add('bank');
                 allTransfers = [];
                 snapshot.forEach(doc => allTransfers.push({id: doc.id, ...doc.data()}));
                 renderTransfers();
@@ -1789,6 +1840,7 @@
 
         // --- EXCELJS PRO EXPORT FUNCTION (FULLY REBUILT) ---
         window.exportExcel = async function() {
+            if (!financeReady()) return;
             const workbook = new ExcelJS.Workbook();
             const worksheet = workbook.addWorksheet('Financial Report');
 
@@ -2015,6 +2067,10 @@
         }
 
         window.renderFinanceDashboard = function() {
+            const complete = financeReady();
+            document.querySelector('#finance-controls button[onclick="exportExcel()"]').disabled = !complete;
+            document.getElementById('finance-report-container').hidden = !complete;
+            if (!complete) return;
             const startDateVal = document.getElementById('finStartDate').value;
             const endDateVal = document.getElementById('finEndDate').value;
             const sortVal = document.getElementById('financeSort').value;

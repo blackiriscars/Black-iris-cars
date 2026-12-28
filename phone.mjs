@@ -106,7 +106,8 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
   function schedule(){
     clearTimeout(timer);
     if(!enabled||busy||!online()||!dirty())return;
-    const delay=attempts?Math.min(120000,3000*2**Math.min(attempts-1,6)):250;
+    if (!attempts) { void sync(true); return; }
+    const delay=Math.min(120000,3000*2**Math.min(attempts-1,6));
     timer=setTimeout(()=>sync(true),delay);
   }
   function resume(){

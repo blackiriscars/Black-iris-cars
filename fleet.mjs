@@ -12,6 +12,7 @@ function decode(v) {
 }
 
 export async function refresh(db) {
+  const cutoff = Date.now() - 120000;
   const response = await fetch('https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents:runQuery',{
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({structuredQuery:{
@@ -31,6 +32,8 @@ export async function refresh(db) {
   const version = rows.at(-1).readTime.replace(/(?:\.(\d+))?Z$/,(_,f='')=>'.'+f.padEnd(9,'0')+'Z');
   await db.prepare('INSERT INTO fleet(id,version,cars) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,cars=excluded.cars WHERE excluded.version>fleet.version')
     .bind(version,JSON.stringify(cars)).run();
+  // Recover abandoned edits only after a fresh read, never on a failed query.
+  await db.prepare('DELETE FROM fleet_edits WHERE started < ?').bind(cutoff).run();
 }
 
 const bytes = s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
@@ -50,24 +53,29 @@ async function authorized(request) {
 
 export default {
   async scheduled(event,env) {
-    // No scheduled Firestore reads until the first authenticated admin sync.
-    const active=await env.DB.prepare('SELECT id FROM fleet WHERE id=1 AND active=1').first();
-    if (active) await refresh(env.DB);
+    await refresh(env.DB);
   },
   async fetch(request,env) {
-    const path=new URL(request.url).pathname;
+    const {pathname:path,searchParams}=new URL(request.url);
     const reply=status=>new Response(null,{status,headers});
-    if (path==='/sync' && request.method==='OPTIONS') return new Response(null,{headers:{
+    const editing=path==='/sync' || path==='/begin';
+    if (editing && request.method==='OPTIONS') return new Response(null,{headers:{
       ...headers,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Authorization'
     }});
-    if (path==='/sync' && request.method==='POST') {
+    if (editing && request.method==='POST') {
       if (!await authorized(request)) return reply(403);
-      await refresh(env.DB);
-      await env.DB.prepare('UPDATE fleet SET active=1 WHERE id=1 AND active=0').run();
+      const edit=searchParams.get('edit');
+      if (!/^[0-9a-f-]{36}$/.test(edit || '')) return reply(400);
+      if (path==='/begin') {
+        await env.DB.prepare('INSERT OR REPLACE INTO fleet_edits(edit,started) VALUES(?,?)').bind(edit,Date.now()).run();
+      } else {
+        await refresh(env.DB);
+        await env.DB.prepare('DELETE FROM fleet_edits WHERE edit=?').bind(edit).run();
+      }
       return reply(204);
     }
     if (path!=='/cars' || request.method!=='GET') return reply(404);
-    const row=await env.DB.prepare('SELECT version,cars FROM fleet WHERE id=1').first();
+    const row=await env.DB.prepare('SELECT version,cars FROM fleet WHERE id=1 AND NOT EXISTS (SELECT 1 FROM fleet_edits)').first();
     if (!row || !(Date.parse(row.version)>Date.now()-35*60000)) return reply(503);
     return new Response(row.cars,{headers:{...headers,'Content-Type':'application/json'}});
   }

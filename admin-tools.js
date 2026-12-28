@@ -450,6 +450,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock) {
     setTimeout(quote);
   });
   function go(page) {
+    window.loadSectionData?.(page);
     current = page;
     if (page === "plan") {
       anchor = today();
