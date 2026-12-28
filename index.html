@@ -18,7 +18,7 @@
     <link rel="prefetch" href="available_cars.html">
 
     <script defer src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="data.js?v=shared4"></script>
+    <script defer src="data.js?v=shared5"></script>
 
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-2Y2MG9ZZ46"></script>
     <script>
@@ -438,22 +438,6 @@
     <script src="https://cdn.tailwindcss.com"></script>
 
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-
-        const firebaseConfig = {
-          apiKey: "AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs",
-          authDomain: "black-iris-fleet-9c64e.firebaseapp.com",
-          projectId: "black-iris-fleet-9c64e",
-          storageBucket: "black-iris-fleet-9c64e.firebasestorage.app",
-          messagingSenderId: "875590751512",
-          appId: "1:875590751512:web:7377b8c8fe507053f7ba6d",
-          measurementId: "G-4Y7L69L9BS"
-        };
-
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
-
         // Show the page as soon as the document and deferred controls are ready.
         document.addEventListener('DOMContentLoaded', () => {
             const preloader = document.getElementById('preloader');
@@ -543,31 +527,12 @@
                 loadCars();
             }
 
-            // --- FIREBASE LOAD ---
-            async function publicCars(q) {
-                const controller = new AbortController();
-                const timer = setTimeout(() => controller.abort(), 3000);
-                try {
-                    const response = await fetch('https://iris-fleet.blackiris-gps.workers.dev/cars', {signal: controller.signal, cache: 'no-store'});
-                    if (!response.ok) throw Error('Fleet unavailable');
-                    const cars = await response.json();
-                    if (!Array.isArray(cars) || cars.some(car => !car?.id || !car.data || !('sortOrder' in car.data)))
-                        throw Error('Incomplete fleet');
-                    return cars.slice(0, 9).map(({id, data}) => ({id, data: () => data}));
-                } catch {
-                    return getDocs(q);
-                } finally {
-                    clearTimeout(timer);
-                }
-            }
-
             async function loadCars() {
                 const container = document.getElementById('featured-car-grid');
                 if (!container) return;
                 
                 try {
-                    const q = query(collection(db, "cars"), orderBy("sortOrder", "asc"), limit(9));
-                    const querySnapshot = await publicCars(q);
+                    const querySnapshot = await publicCars(9);
                     container.innerHTML = '';
                     let index = 0;
 

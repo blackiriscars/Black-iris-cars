@@ -11,8 +11,9 @@ function decode(v) {
   return Object.values(v)[0];
 }
 
+// Compatibility for an admin tab opened before the zero-read release.
 export async function refresh(db) {
-  const cutoff = Date.now() - 120000;
+
   const response = await fetch('https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents:runQuery',{
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({structuredQuery:{
@@ -32,8 +33,7 @@ export async function refresh(db) {
   const version = rows.at(-1).readTime.replace(/(?:\.(\d+))?Z$/,(_,f='')=>'.'+f.padEnd(9,'0')+'Z');
   await db.prepare('INSERT INTO fleet(id,version,cars) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,cars=excluded.cars WHERE excluded.version>fleet.version')
     .bind(version,JSON.stringify(cars)).run();
-  // Recover abandoned edits only after a fresh read, never on a failed query.
-  await db.prepare('DELETE FROM fleet_edits WHERE started < ?').bind(cutoff).run();
+
 }
 
 const bytes = s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
@@ -51,32 +51,63 @@ async function authorized(request) {
   } catch { return false; }
 }
 
+// Only the fields used in the public catalogue may leave the Worker.
+function catalogue(cars) {
+  if (!Array.isArray(cars)) throw new Error('Expected cars');
+  const ids=new Set();
+  return cars.map(({id,data})=>{
+    if (typeof id!=='string'||!id||ids.has(id)||!Object.hasOwn(data,'sortOrder')) throw new Error('Invalid listing');
+    ids.add(id);
+    const row={};
+    for (const key of fields) {
+      if (!Object.hasOwn(data,key)) continue;
+      const value=data[key];
+      if (key==='fleetDiscounts' && Array.isArray(value)) {
+        row[key]=value.map(({days,percent})=>({days:Number(days),percent:Number(percent)}));
+      } else if (value===null || ['string','number','boolean'].includes(typeof value)) {
+        row[key]=value;
+      } else throw new Error('Unexpected field');
+    }
+    return {id,data:row};
+  }).sort((a,b)=>a.data.sortOrder-b.data.sortOrder || (a.id<b.id?-1:1));
+}
+
 export default {
-  async scheduled(event,env) {
-    await refresh(env.DB);
-  },
   async fetch(request,env) {
     const {pathname:path,searchParams}=new URL(request.url);
     const reply=status=>new Response(null,{status,headers});
-    const editing=path==='/sync' || path==='/begin';
+    const editing=['/publish','/begin','/sync'].includes(path);
     if (editing && request.method==='OPTIONS') return new Response(null,{headers:{
-      ...headers,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Authorization'
+      ...headers,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Authorization, Content-Type'
     }});
     if (editing && request.method==='POST') {
       if (!await authorized(request)) return reply(403);
+      if (path==='/publish') {
+        const raw=await request.text();
+        if (raw.length>1500000) return reply(413);
+        let base,cars;
+        try {
+          const body=JSON.parse(raw);
+          base=body.base;
+          if (typeof base!=='string' || !base) return reply(400);
+          cars=JSON.stringify(catalogue(body.cars));
+        } catch { return reply(400); }
+        // A late request may only replace the version the admin just compared.
+        const version=new Date().toISOString()+'-'+crypto.randomUUID();
+        const result=await env.DB.prepare('UPDATE fleet SET version=?,cars=? WHERE id=1 AND version=?')
+          .bind(version,cars,base).run();
+        return reply(result.meta.changes===1 ? 204 : 409);
+      }
+      // Previous versions of admin.html send only a change notice.
       const edit=searchParams.get('edit');
       if (!/^[0-9a-f-]{36}$/.test(edit || '')) return reply(400);
-      if (path==='/begin') {
-        await env.DB.prepare('INSERT OR REPLACE INTO fleet_edits(edit,started) VALUES(?,?)').bind(edit,Date.now()).run();
-      } else {
-        await refresh(env.DB);
-        await env.DB.prepare('DELETE FROM fleet_edits WHERE edit=?').bind(edit).run();
-      }
+      if (path==='/sync') await refresh(env.DB);
       return reply(204);
     }
     if (path!=='/cars' || request.method!=='GET') return reply(404);
-    const row=await env.DB.prepare('SELECT version,cars FROM fleet WHERE id=1 AND NOT EXISTS (SELECT 1 FROM fleet_edits)').first();
-    if (!row || !(Date.parse(row.version)>Date.now()-35*60000)) return reply(503);
-    return new Response(row.cars,{headers:{...headers,'Content-Type':'application/json'}});
+    const row=await env.DB.prepare('SELECT version,cars FROM fleet WHERE id=1').first();
+    if (!row) return reply(503);
+    return new Response(row.cars,{headers:{...headers,'Content-Type':'application/json',
+      'Access-Control-Expose-Headers':'X-Fleet-Version','X-Fleet-Version':row.version}});
   }
 };

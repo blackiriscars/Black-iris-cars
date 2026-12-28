@@ -228,3 +228,35 @@ function showCarDetails(currentLang, [carName, carPriceWithSymbol, carImg, carTr
     setTimeout(() => { document.getElementById('modal-detail-content').classList.remove('scale-95', 'opacity-0'); }, 10);
     document.body.classList.add('overflow-hidden');
 }
+
+
+// Public pages never query Firebase. Prefer a live listing and retain the
+// most recent successful public response in this browser for short outages.
+async function publicCars(limit) {
+    const url = 'https://iris-fleet.blackiris-gps.workers.dev/cars';
+    const key = 'iris-public-cars-v1';
+    const valid = cars => Array.isArray(cars) && cars.every(car =>
+        car?.id && car.data && Object.hasOwn(car.data, 'sortOrder'));
+    const result = cars => cars.slice(0, limit).map(({id, data}) => ({id, data: () => data}));
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        try {
+            const response = await fetch(url, {cache:'no-store', signal:controller.signal});
+            if (!response.ok) throw Error('Fleet unavailable');
+            const cars = await response.json();
+            if (!valid(cars)) throw Error('Incomplete fleet');
+            try { localStorage.setItem(key, JSON.stringify({time: Date.now(), cars})); } catch {}
+            return result(cars);
+        } catch {
+            // Retry once, even if private browsing disabled local storage.
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    try {
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (saved && Date.now() - saved.time < 3600000 && valid(saved.cars)) return result(saved.cars);
+    } catch {}
+    throw Error('Fleet unavailable');
+}

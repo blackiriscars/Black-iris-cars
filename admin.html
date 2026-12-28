@@ -1106,7 +1106,7 @@
             switchTab('add-car', false);
 
             document.getElementById('editCarId').value = car.id;
-            document.getElementById('carOrder').value = car.sortOrder || 999;
+            document.getElementById('carOrder').value = car.sortOrder ?? 999;
             document.getElementById('carName').value = car.name;
             document.getElementById('carCategory').value = car.category;
             document.getElementById('carPrice').value = car.price;
@@ -1133,59 +1133,105 @@
             }
         };
 
-        // Temporarily use the original public query during an inventory edit.
-        // Each edit has its own ID so overlapping saves cannot release each other.
-        async function fleetRequest(action, edit) {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), action === 'begin' ? 3000 : 8000);
+        // Publish only the public fields from the existing, confirmed inventory
+        // listener. A reconnect or reopening Inventory also repairs a missed sync.
+        const fleetHost = 'https://iris-fleet.blackiris-gps.workers.dev';
+        const publicFields = 'name imageUrl img category type fuelType fuel price seats transmission description desc fleetDiscounts sortOrder'.split(' ');
+        let latestFleet = null;
+        let fleetWriting = false;
+        let publishing = false;
+        let retryTimer;
+        let retryDelay = 1000;
+
+        function confirmedFleet(snapshot) {
+            if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) {
+                latestFleet = null;
+                return;
+            }
+            const rows = [];
+            snapshot.forEach(doc => {
+                const data = doc.data();
+                if (!Object.hasOwn(data, 'sortOrder')) return;
+                const listing = {};
+                for (const field of publicFields) {
+                    if (!Object.hasOwn(data, field)) continue;
+                    listing[field] = field === 'fleetDiscounts' && Array.isArray(data[field])
+                        ? data[field].map(({days, percent}) => ({days:Number(days), percent:Number(percent)}))
+                        : data[field];
+                }
+                rows.push({id:doc.id, data:listing});
+            });
+            rows.sort((a,b) => a.data.sortOrder - b.data.sortOrder || (a.id < b.id ? -1 : 1));
+            latestFleet = rows;
+            void publishFleet();
+        }
+
+        async function publishFleet() {
+            if (publishing || fleetWriting || !latestFleet || auth.currentUser?.uid !== ownerUid) return;
+            clearTimeout(retryTimer);
+            const rows = latestFleet;
+            publishing = true;
+            let failed = false;
             try {
-                const token = await auth.currentUser.getIdToken();
-                const response = await fetch('https://iris-fleet.blackiris-gps.workers.dev/' + action + '?edit=' + edit, {
-                    method: 'POST', redirect: 'error', signal: controller.signal, keepalive: true,
-                    headers: {Authorization: 'Bearer ' + token}
+                const response = await fetch(fleetHost + '/cars', {
+                    cache:'no-store', redirect:'error', signal:AbortSignal.timeout(8000)
                 });
-                return response.ok;
+                const base = response.headers.get('X-Fleet-Version');
+                if (!response.ok || !base) throw Error('Cannot compare fleet');
+                const current = await response.json();
+                if (JSON.stringify(current) !== JSON.stringify(rows)) {
+                    const token = await auth.currentUser.getIdToken();
+                    if (rows !== latestFleet || fleetWriting) return;
+                    const body = JSON.stringify({base, cars:rows});
+                    const saved = await fetch(fleetHost + '/publish', {
+                        method:'POST', redirect:'error', signal:AbortSignal.timeout(10000),
+                        headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json'},
+                        body, keepalive:new Blob([body]).size < 60000
+                    });
+                    if (!saved.ok) throw Error('Retry public listing update');
+                }
+                retryDelay = 1000;
             } catch {
-                return false;
+                failed = true;
             } finally {
-                clearTimeout(timer);
+                publishing = false;
+                if (rows !== latestFleet) void publishFleet();
+                else if (failed) {
+                    retryTimer = setTimeout(publishFleet, retryDelay);
+                    retryDelay = Math.min(60000, retryDelay * 2);
+                }
             }
         }
+        window.addEventListener('online', publishFleet);
 
-        async function finishFleetEdit(edit) {
-            for (const delay of [0, 1000, 5000, 15000, 60000]) {
-                if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-                if (auth.currentUser?.uid !== ownerUid) return;
-                if (await fleetRequest('sync', edit)) return;
-            }
-            console.warn('Fleet refresh deferred until the scheduled check.');
-        }
-
-        // Keep rapid drag operations in the order the administrator made them.
+        // Preserve drag order and never publish local changes before the save.
         let fleetQueue = Promise.resolve();
         function saveFleet(write) {
-            const result = fleetQueue.then(() => commitFleet(write));
+            const result = fleetQueue.then(async () => {
+                requireConnection();
+                fleetWriting = true;
+                latestFleet = null;
+                try {
+                    return await write();
+                } catch (error) {
+                    latestFleet = null;
+                    throw error;
+                } finally {
+                    fleetWriting = false;
+                    void publishFleet();
+                }
+            });
             fleetQueue = result.catch(() => {});
             return result;
-        }
-
-        async function commitFleet(write) {
-            const edit = crypto.randomUUID();
-            await fleetRequest('begin', edit);
-            try {
-                requireConnection();
-                return await write();
-            } finally {
-                // Keep the edit usable even during a Cloudflare outage.
-                void finishFleetEdit(edit);
-            }
         }
 
         function loadCars() {
             document.getElementById('submitBtn').disabled = true;
             pricingButton.disabled = true;
             const loading = document.getElementById('loading');
-            onSnapshot(collection(db, collectionPath), (snapshot) => {
+            onSnapshot(collection(db, collectionPath), {includeMetadataChanges:true}, (snapshot) => {
+                confirmedFleet(snapshot);
+                if (ready.has('fleet') && snapshot.docChanges().length === 0) return;
                 const firstLoad = !ready.has('fleet');
                 ready.add('fleet');
                 if (firstLoad) {

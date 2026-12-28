@@ -15,15 +15,14 @@ Run node --test *.test.js *.test.mjs with Node 24. Tests use simulated services 
 
 ## Public car list
 
-The two public pages ask https://iris-fleet.blackiris-gps.workers.dev/cars for listings. The Worker reads the public cars collection in sortOrder order, keeping only fields used by the public pages. It never receives bookings or finance records. The admin sends its Firebase ID token over HTTPS to authorize inventory refreshes. The Worker checks Google signatures, the project and the owner. Keep request headers out of logs.
+Both public pages fetch https://iris-fleet.blackiris-gps.workers.dev/cars. They have no Firestore connection. A failed request retries once, then uses the last successful public list from the same browser for up to one hour if available. A first visit during an outage can show a loading error.
 
-An authenticated begin request before each edit makes visitors use the original Firestore query until the matching sync request has refreshed the copy. Concurrent edits use separate IDs. Cloudflare failures do not block Firebase saves. If both requests fail the copy can lag until the next successful scheduled refresh. Pages also fall back if the copy is more than 35 minutes old or unavailable.
+The admin publishes the public fields of its existing inventory snapshot to /publish after Firestore confirms it. Cloudflare checks the owner's Firebase ID token, limits the fields and checks the version before replacing the whole list. Keep authorization headers out of logs. If the network drops, the last published list stays available. A connected inventory tab retries failed publications, and opening Inventory compares the current saved cars against the published list again. Changes made outside the panel require a connected inventory tab to reach the public pages.
 
-Deploy fleet.mjs separately as iris-fleet with the DB binding to D1 iris-public-fleet. The schedule runs at minutes 14 and 44 each hour to repair missed updates, reading the public listings only. Each refresh reads one document per listing with a minimum of one. A successful refresh also clears abandoned edits older than two minutes.
+Deploy fleet.mjs separately as iris-fleet with the DB binding to D1 iris-public-fleet. Keep cron triggers empty. The published list has no automatic expiry. Existing admin tabs from the previous release can still call /sync after an edit, which reads the public Firestore collection once. The new admin does not use /sync. Initialize a new D1 database with the fleet table and a row at id 1 with a unique version and the current public list as a JSON array.
 
 ```sql
 CREATE TABLE IF NOT EXISTS fleet(id INTEGER PRIMARY KEY, version TEXT, cars TEXT, active INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS fleet_edits(edit TEXT PRIMARY KEY, started INTEGER NOT NULL);
 ```
 
 ## Dashboard reads

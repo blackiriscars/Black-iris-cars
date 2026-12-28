@@ -32,3 +32,33 @@ test('Public pages share currency, fuel and booking links',async()=>{
     }
   }
 });
+
+test('Visitors only read Cloudflare and recent public listings in their own browser',async()=>{
+  for(const file of ['index.html','available_cars.html']){
+    const html=readFileSync(file,'utf8');
+    assert.doesNotMatch(html,/getDocs\(|firebase-firestore|firestore\.googleapis\.com/);
+    assert.match(html,/await publicCars\(/);
+  }
+  const cars=Array.from({length:16},(_,i)=>({id:'c'+i,data:{sortOrder:i,name:'Row '+i}}));
+  let stored=null, down=false;
+  const requests=[];
+  const page={
+    AbortController, setTimeout, clearTimeout,
+    localStorage:{setItem(_,v){stored=v},getItem(){return stored}},
+    fetch:async url=>{
+      requests.push(url);
+      return down?new Response(null,{status:503}):Response.json(cars);
+    }
+  };
+  vm.runInNewContext(readFileSync('data.js','utf8'),page);
+  assert.equal((await page.publicCars(9)).length,9);
+  down=true;
+  const saved=await page.publicCars();
+  assert.equal(saved.length,16);
+  assert.equal(saved[15].data().name,'Row 15');
+  stored=JSON.stringify({time:Date.now()-3600001,cars});
+  await assert.rejects(page.publicCars(),/Fleet unavailable/);
+  stored=null;
+  await assert.rejects(page.publicCars(9),/Fleet unavailable/);
+  assert.ok(requests.every(url=>url==='https://iris-fleet.blackiris-gps.workers.dev/cars'));
+});
