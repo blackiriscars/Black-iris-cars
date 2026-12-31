@@ -774,6 +774,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
         : "Free all day";
     const cards = free
       .map((id) =>
+        window.irisCanBook === false ? '<div class="irisBtn freeCar" style="cursor:default">' + vehicleLabel(id) + "</div>" :
         buttons(
           "bookFree",
           vehicleLabel(id) +

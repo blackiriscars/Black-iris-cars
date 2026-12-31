@@ -1,5 +1,5 @@
 const endpoint='https://iris-admin.blackiris-gps.workers.dev';
-const sections={today:'Today',bookings:'Bookings',planning:'Planning',finance:'Finance & Reports',vehicles:'My vehicles',compare:'Compare vehicles',service:'Tasks & alerts',expenses:'Office expenses',bank:'Bank transfers',inventory:'Inventory',billing:'Facturation',contracts:'Contracts',blacklist:'Black Liste'};
+const sections={today:'Today',bookings:'Bookings',planning:'Planning',finance:'Finance & Reports',vehicles:'My vehicles',compare:'Compare vehicles',service:'Tasks & alerts',expenses:'Office expenses',bank:'Bank transfers',inventory:'Inventory',billing:'Facturation',contracts:'Contracts',blacklist:'Black List'};
 const formFields={blacklist:['name'],service:['description','dueDate'],expenses:['title','date','amount'],bank:['title','date','amount'],bookings:['clientName','location','agent']};
 const labels={name:'Full name',clientName:'Client',carName:'Vehicle',start:'Pickup',end:'Return',price:'Daily rate',amountReceived:'Advance',date:'Date',dueDate:'Due',bookingsCount:'Bookings',rest:'Balance',extraAmount:'Extras',restPaid:'Balance paid',contractNumber:'Contract number',createdAt:'Created'};
 const label=k=>labels[k]||k[0].toUpperCase()+k.slice(1);
@@ -82,7 +82,7 @@ function records(root,key,rights,send,result){
  const list=root.querySelector('.biList');
  const draw=()=>{
   const q=norm(search.value),matches=rows.filter(v=>norm(Object.entries(v).filter(([k])=>k!=='id').map(([,x])=>x).join(' ')).includes(q));
-  root.querySelector('.biCount').textContent=black&&q?(matches.some(v=>norm(v.name)===q)?'Name found on Black Liste':matches.length?matches.length+' similar names':'No matching name on Black Liste'):matches.length+' '+(matches.length===1?'record':'records');
+  root.querySelector('.biCount').textContent=black&&q?(matches.some(v=>norm(v.name)===q)?'Name found on Black List':matches.length?matches.length+' similar names':'No matching name on Black List'):matches.length+' '+(matches.length===1?'record':'records');
   list.innerHTML=matches.map(v=>{
    const i=rows.indexOf(v);
    const detail=black?'<strong>'+esc(v.name)+'</strong>':'<div class="biDetails">'+Object.entries(v).filter(([k,x])=>k!=='id'&&x!=='').map(([k,x])=>'<div><small>'+esc(label(k))+'</small><b>'+esc(typeof x==='boolean'?x?'Yes':'No':String(x).replace(/(\d)T(\d)/,'$1 $2'))+'</b></div>').join('')+'</div>';
@@ -170,6 +170,7 @@ export async function staff(email,password){
  const names=['dashboard','bookings','plan','finance','garage','compare','service','expenses','bank','fleet','blacklist'];
  function configure(){
   window.irisAllowed=allowed;
+  window.irisCanBook=can('bookings','add');
   const hide=['#view-fleet details','#view-fleet .drag-handle','#newVehicle','#linkGoogle','#phoneSetup','[data-do="phoneSettings"]','#view-add-car','[onclick*="editCar"]','[onclick*="deleteCar"]','#view-fleet [onclick*="add-car"]','[data-do="deleteVehicle"]'];
   for(const k of [...names,'team','add-car','alerts']){
    if(allowed(k))continue;

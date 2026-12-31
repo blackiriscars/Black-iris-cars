@@ -257,7 +257,7 @@
                 <li><a class="nav-item" href="./admin.html?open=contracts" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-signature"></i> Contracts</a></li>
                 <li><a class="nav-item" href="./index.html"><i class="fas fa-globe"></i> Website</a></li>
                 <li><button type="button" class="nav-item" id="nav-team" onclick="switchTab('team')"><i class="fas fa-users"></i><span>Team</span></button></li>
-                <li><button type="button" class="nav-item" id="nav-blacklist" onclick="switchTab('blacklist')"><i class="fas fa-user-slash"></i><span>Black Liste</span></button></li>
+                <li><button type="button" class="nav-item" id="nav-blacklist" onclick="switchTab('blacklist')"><i class="fas fa-user-slash"></i><span>Black List</span></button></li>
             </ul>
         </nav>
         <div class="p-4 pb-8 md:pb-4 border-t border-indigo-800 bg-indigo-950 shrink-0">
@@ -838,7 +838,7 @@
             document.getElementById('dock-'+tabName)?.classList.add('active');
             
             const titles = {
-                'dashboard': 'Today', 'team':'Team', 'blacklist':'Black Liste',
+                'dashboard': 'Today', 'team':'Team', 'blacklist':'Black List',
                 'fleet': 'Fleet Inventory',
                 'add-car': 'Add New Vehicle',
                 'bookings': 'Bookings',
@@ -921,7 +921,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { connect, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles3";
 
-        import {install,styleReport} from './admin-tools.js?v=roles3'
+        import {install,styleReport} from './admin-tools.js?v=roles4'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
         const firebaseConfig = {
@@ -986,7 +986,7 @@
                     return;
                 }
                 root.textContent='Loading…';
-                import('./access.mjs?v=4').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=5').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1155,7 +1155,7 @@
             const email=document.getElementById('email').value.trim();
             const password=document.getElementById('password').value;
             login(loginForm.querySelector('[type="submit"]'),async()=>{
-                const access=await import('./access.mjs?v=4');
+                const access=await import('./access.mjs?v=5');
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
                 const session=await access.staff(email,password);
                 if(auth.currentUser)return;
@@ -2696,7 +2696,7 @@
                 const note=document.createElement('small');
                 note.id='bookingAuthor';
                 document.getElementById('modalContract').after(note);
-                import('./access.mjs?v=4').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+                import('./access.mjs?v=5').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
             }
 
 
