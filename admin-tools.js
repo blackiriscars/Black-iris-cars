@@ -564,12 +564,24 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
         ".</span></div>"
     );
   }
+  const taskList = () => !window.irisAllowed || window.irisAllowed("service") ? remindersDue(tasks()) : [];
+  function arrivals() {
+    if (!window.irisAllowed?.("bookings")) return [];
+    return source().filter(b=>!returned(b) && b.end?.startsWith(today()))
+      .sort((a,b)=>a.end.localeCompare(b.end));
+  }
   function alerts() {
-    const list = remindersDue(tasks());
-    const heading =
+    const list = taskList();
+    const cars = arrivals();
+    const returns = cars.length ? '<h3>Returns today</h3><section class="reminderList">'+cars.map(b=>
+      buttons("open", '<span class="dueClock"><b>'+esc(b.end.slice(11,16))+'</b></span><span class="reminderText"><small>Return</small>'+rentalLabel(b)+'</span>', b.id, "reminder soon")
+    ).join("")+"</section>" : "";
+    if(window.irisAllowed && !window.irisAllowed("service"))
+      return returns || '<p class="quiet">No returns today</p>';
+    const heading = returns +
       '<div class="reminderHeading" style="flex-wrap:wrap">' +
       buttons("phoneSettings", '<i class="fas fa-mobile-alt"></i> Phone alerts') +
-      buttons("go", "＋ Task", "service", "primary") +
+      (!window.irisTaskCan || window.irisTaskCan("add") ? buttons("go", "＋ Task", "service", "primary") : "") +
       '</div><p class="text-sm text-gray-500 mb-3">Next 10 days & overdue</p>';
     if (!loaded.has("tasks")) return heading + waiting();
     if (!list.length)
@@ -637,7 +649,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       day: "numeric",
       month: "long",
     });
-    const badge = remindersDue(tasks()).length;
+    const badge = taskList().length + arrivals().length;
     document
       .querySelectorAll(".bell-count")
       .forEach((el) => (el.textContent = badge || ""));
@@ -1624,7 +1636,9 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       start(id, a, busyPeriod(a, b).busy.has(id) ? until : b);
     },
     task: (id) => {
+      if (window.irisAllowed && !window.irisAllowed("service")) return;
       go("service");
+      if (window.irisTaskCan && !window.irisTaskCan("edit")) return;
       editService(id);
       $("serviceForm").scrollIntoView();
     },

@@ -1,3 +1,4 @@
+import {languages} from './languages.mjs';
 const endpoint='https://iris-admin.blackiris-gps.workers.dev';
 const sections={today:'Today',bookings:'Bookings',planning:'Planning',finance:'Finance & Reports',vehicles:'My vehicles',compare:'Compare vehicles',service:'Tasks & alerts',expenses:'Office expenses',bank:'Bank transfers',inventory:'Inventory',billing:'Facturation',contracts:'Contracts',blacklist:'Black List'};
 const formFields={blacklist:['name'],service:['description','dueDate'],expenses:['title','date','amount'],bank:['title','date','amount'],bookings:['clientName','location','agent']};
@@ -165,11 +166,13 @@ export async function staff(email,password){
   catch(e){if(e.status===401)exit();throw e}
  };
  const map={dashboard:'today',plan:'planning',garage:'vehicles',fleet:'inventory',alerts:'service'};
- const allowed=k=>k==='tools'||can(map[k]||k);
+ const allowed=k=>k==='tools'||(k==='alerts' && can('bookings'))||can(map[k]||k);
  const check=()=>send({action:'check'}).catch(()=>{});
  const names=['dashboard','bookings','plan','finance','garage','compare','service','expenses','bank','fleet','blacklist'];
  function configure(){
+  languages(account.id);
   window.irisAllowed=allowed;
+  window.irisTaskCan=op=>can('service') && can('service',op);
   window.irisCanBook=can('bookings','add');
   const hide=['#view-fleet details','#view-fleet .drag-handle','#newVehicle','#linkGoogle','#phoneSetup','[data-do="phoneSettings"]','#view-add-car','[onclick*="editCar"]','[onclick*="deleteCar"]','#view-fleet [onclick*="add-car"]','[data-do="deleteVehicle"]'];
   for(const k of [...names,'team','add-car','alerts']){
@@ -220,5 +223,5 @@ export async function staff(email,password){
  async function blacklist(root){
   try{records(root,'blacklist',permissions.blacklist,send,await send({action:'view',section:'blacklist'}))}catch(e){error(root,e)}
  }
- return {id:account.id,permissions,configure,start,send,blacklist,logout:async()=>{try{await send({action:'logout'})}finally{exit()}}};
+ return {id:account.id,permissions,can,configure,start,send,blacklist,logout:async()=>{try{await send({action:'logout'})}finally{exit()}}};
 }

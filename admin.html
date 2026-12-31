@@ -37,7 +37,7 @@
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
     <link rel="modulepreload" href="./dell.mjs?v=roles3">
-    <link rel="modulepreload" href="./admin-tools.js?v=roles4">
+    <link rel="modulepreload" href="./admin-tools.js?v=staff6">
     <link rel="modulepreload" href="./money.mjs?v=1">
     <script>
         // Keep a retry available if a network outage prevents the modules loading.
@@ -949,7 +949,7 @@
         import {auth, db, standalone, employee, ownerUid, firebaseConfig, useStaff, initialRecords} from './admin-start.mjs?v=2';
         import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles3";
 
-        import {install,styleReport} from './admin-tools.js?v=roles4'
+        import {install,styleReport} from './admin-tools.js?v=staff6'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
         function updateConnection() {
@@ -999,7 +999,7 @@
                     return;
                 }
                 root.textContent='Loading…';
-                import('./access.mjs?v=5').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=6').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1161,7 +1161,7 @@
             const email=document.getElementById('email').value.trim();
             const password=document.getElementById('password').value;
             login(loginForm.querySelector('[type="submit"]'),async()=>{
-                const access=await import('./access.mjs?v=5');
+                const access=await import('./access.mjs?v=6');
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
                 const session=await access.staff(email,password);
                 if(auth.currentUser)return;
@@ -1729,6 +1729,7 @@
 
         function updateBadge(id, count) {
             const el = document.getElementById(id);
+            if (!el) return;
             if(count > 0) {
                 el.innerText = count;
                 el.classList.remove('hidden');
@@ -1868,6 +1869,7 @@
             const cost = document.getElementById('serviceCost').value;
             const repeatLimit = document.getElementById('serviceRepeatLimit').value;
             const editId = document.getElementById('editingServiceId').value;
+            if(!mayTask(editId?'edit':'add'))return;
             const btn = document.getElementById('serviceSubmitBtn');
 
             if(btn.disabled)return;
@@ -1912,7 +1914,11 @@
         }
         document.getElementById('cancelTaskEdit').addEventListener('click',resetServiceForm);
 
+        function mayTask(op) {
+            return !employee || (employee.can('service') && employee.can('service',op));
+        }
         window.editService = function(id) {
+            if(!mayTask('edit'))return;
             const task = allServices.find(s => s.id === id);
             if(!task||document.getElementById('serviceSubmitBtn').disabled) return;
             iris.selectVehicle('irisTask',task.vehicle||'',true);
@@ -2047,6 +2053,7 @@
         }
 
         window.markServiceDone = async function(id) {
+            if(!mayTask('edit'))return;
             const task = allServices.find(s => s.id === id);
             if(!task) return;
 
@@ -2090,6 +2097,7 @@
         }
 
         window.deleteService = async function(id) {
+            if(!mayTask('delete'))return;
             if (!confirm("Permanently delete this task? This cannot be undone.")) return;
             try {
                 requireConnection();
@@ -2709,7 +2717,7 @@
                 const note=document.createElement('small');
                 note.id='bookingAuthor';
                 document.getElementById('modalContract').after(note);
-                import('./access.mjs?v=5').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+                import('./access.mjs?v=6').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
             }
 
 
