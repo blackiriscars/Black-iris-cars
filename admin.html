@@ -67,7 +67,7 @@
             min-height: 3rem; 
         }
     </style>
-    <link rel="stylesheet" href="./access.css?v=1">
+    <link rel="stylesheet" href="./access.css?v=3">
 </head>
 <body class="bg-gray-50 text-gray-800 font-sans h-[100dvh] w-full overflow-hidden flex flex-col md:flex-row">
 
@@ -178,7 +178,6 @@
             </div>
             <p id="sessionCheck" class="p-8 text-center text-slate-600" role="status">Checking your sign-in…</p>
             <form hidden id="loginForm" class="p-8 space-y-6">
-                <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer"><input type="checkbox" id="staffLogin" class="w-4 h-4"> Employee sign-in</label>
                 <div id="loginError" role="alert" class="hidden bg-red-50 text-red-600 text-sm p-3 rounded-lg flex items-center gap-2">
                     <i class="fas fa-exclamation-circle"></i> <span id="errorMsg">Invalid credentials</span>
                 </div>
@@ -813,6 +812,7 @@
         };
 
         function switchTab(tabName, shouldReset = false) {
+            if(window.irisAllowed&&!window.irisAllowed(tabName))return;
             document.querySelector('main>.custom-scroll').scrollTop = 0;
 
 
@@ -919,9 +919,9 @@
     <script type="module">
         import { getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { connect, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs";
+        import { connect, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles3";
 
-        import {install,styleReport} from './admin-tools.js?v=dell2'
+        import {install,styleReport} from './admin-tools.js?v=roles3'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
         const firebaseConfig = {
@@ -936,7 +936,8 @@
         
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
-        const db = connect(auth,"https://iris-admin.blackiris-gps.workers.dev");
+        let employee=null;
+        const db = connect({get currentUser(){return auth.currentUser},get staff(){return employee?.send}},"https://iris-admin.blackiris-gps.workers.dev");
         const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
         function updateConnection() {
             document.getElementById('offlineNotice').hidden = !standalone || navigator.onLine;
@@ -980,8 +981,12 @@
             if (!currentUser) return;
             if(section==='team'||section==='blacklist'){
                 const root=document.getElementById('view-'+section);
+                if(employee){
+                    if(section==='blacklist'&&employee.permissions.blacklist)employee.blacklist(root);
+                    return;
+                }
                 root.textContent='Loading…';
-                import('./access.mjs?v=1').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=4').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1060,7 +1065,7 @@
             status.hidden=false;
             status.textContent=site==='facture'?'Ouverture de la facturation…':'Ouverture des contrats…';
             try{
-                const {ticket}=await documentAction(user,'/issue/'+site);
+                const {ticket}=employee?await employee.send({action:'issue',site}):await documentAction(user,'/issue/'+site);
                 if(!doc.defaultView || doc.defaultView.document!==doc || auth.currentUser!==user || !/^[A-Za-z0-9_-]{43}$/.test(ticket))throw Error();
                 const form=doc.createElement('form'),input=doc.createElement('input');
                 form.action=documentsHost+'/redeem';
@@ -1079,7 +1084,7 @@
                 const user=auth.currentUser;
                 const site=new URL(link.href).searchParams.get('open');
                 if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||
-                   user?.uid!==ownerUid||!['facture','contracts'].includes(site))return;
+                   (!employee&&user?.uid!==ownerUid)||!['facture','contracts'].includes(site))return;
                 const tab=window.open('about:blank','_blank');
                 if(!tab)return;
                 event.preventDefault();
@@ -1092,6 +1097,7 @@
         onAuthStateChanged(auth, async (user) => {
             clearTimeout(slowSession);
             sessionCheck.hidden = true;
+            if(employee){if(user)location.reload();return}
             loginForm.hidden = !!user && user.uid === ownerUid;
             const loginScreen = document.getElementById('login-screen');
             if (user) {
@@ -1137,33 +1143,35 @@
             try {
                 await action();
             } catch (error) {
-                showLoginError(authMessage(error));
+                showLoginError(error.status?error.message:authMessage(error));
             } finally {
                 button.innerHTML = label;
                 for (const btn of loginForm.querySelectorAll('button')) btn.disabled = false;
             }
         }
 
-        const staffLogin=document.getElementById('staffLogin');
-        staffLogin.onchange=()=>{
-            googleLogin.hidden=staffLogin.checked;
-            loginError.classList.add('hidden');
-            document.getElementById('password').value='';
-        };
         loginForm.addEventListener('submit', event => {
             event.preventDefault();
-            if(staffLogin.checked){
-                const button=loginForm.querySelector('[type="submit"]');
-                button.disabled=true;
-                loginError.classList.add('hidden');
-                import('./access.mjs?v=1').then(m=>m.staff(document.getElementById('email').value.trim(),document.getElementById('password').value))
-                .then(()=>loginForm.reset()).catch(e=>showLoginError(e.message))
-                .finally(()=>button.disabled=false);
-                return;
-            }
-            login(loginForm.querySelector('[type="submit"]'), () => signInWithEmailAndPassword(
-                auth, document.getElementById('email').value.trim(), document.getElementById('password').value
-            ));
+            const email=document.getElementById('email').value.trim();
+            const password=document.getElementById('password').value;
+            login(loginForm.querySelector('[type="submit"]'),async()=>{
+                const access=await import('./access.mjs?v=4');
+                if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
+                const session=await access.staff(email,password);
+                if(auth.currentUser)return;
+                employee=session;
+                loginForm.reset();
+                try{
+                    await db.refresh();
+                    currentUser={uid:session.id};
+                    session.configure();
+                    await iris.init(ownerUid);
+                    loadBookings();
+                    loadServices();
+                    session.start();
+                    document.getElementById('login-screen').classList.add('hidden');
+                }catch(e){alert('Could not load Admin. Reopen and try again.');location.reload()}
+            });
         });
         googleLogin.onclick = () => login(googleLogin, () => signInWithPopup(auth, provider));
         linkGoogle.onclick = async () => {
@@ -1182,6 +1190,7 @@
 
         window.handleLogout = async function() {
             if(confirm("Sign out on this device? To stay signed in, just close the app.")) {
+                if(employee){await employee.logout();return}
                 try { await documentAction(auth.currentUser,'/end') }
                 catch { alert('Close any open document tabs. The Dell could not confirm sign-out for those tabs.') }
                 iris.lock();await signOut(auth);
@@ -1415,6 +1424,7 @@
             });
 
             if (sortable) sortable.destroy();
+            if(employee)return;
             sortable = new Sortable(grid, {
                 animation: 150,
                 handle: '.drag-handle', 
@@ -1895,6 +1905,7 @@
             iris.selectVehicle('irisTask',task.vehicle||'',true);
             document.getElementById('irisUntil').value=task.until||'';
             document.getElementById('editingServiceId').value = task.id;
+            document.getElementById("editingServiceId").dataset.editing="yes";
             document.getElementById('serviceDesc').value = task.description;
             document.getElementById('serviceDate').value = task.dueDate;
             document.getElementById('serviceType').value = task.type || 'general';
@@ -1911,6 +1922,7 @@
         function resetServiceForm() {
             document.getElementById('serviceForm').reset();
             document.getElementById('editingServiceId').value = '';
+            delete document.getElementById("editingServiceId").dataset.editing;
             iris.selectVehicle('irisTask');
             showTaskActions();
             toggleRepeatLimit();
@@ -2679,6 +2691,13 @@
             if(!item) return;
 
             iris.modal(item)
+            document.getElementById('bookingAuthor')?.remove();
+            if(!employee){
+                const note=document.createElement('small');
+                note.id='bookingAuthor';
+                document.getElementById('modalContract').after(note);
+                import('./access.mjs?v=4').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+            }
 
 
             document.getElementById('modalContract').innerText = 'Contract #' + (item.contractNumber || '---');

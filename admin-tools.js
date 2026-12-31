@@ -4,7 +4,7 @@ import {
   onSnapshot,
   runTransaction,
   Timestamp,
-} from "./dell.mjs";
+} from "./dell.mjs?v=roles3";
 
 const $ = (id) => document.getElementById(id),
   val = (id) => $(id).value;
@@ -450,6 +450,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     setTimeout(quote);
   });
   function go(page) {
+    if(window.irisAllowed && !window.irisAllowed(page))return;
     window.loadSectionData?.(page);
     // A legacy installation may have no saved original roster. Only the
     // verified full set of historical plates can restore its mapping.
@@ -1500,7 +1501,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     // Vehicle registrations have their own user-scoped collection. Nothing
     // in the public vehicle catalogue or existing bookings is migrated.
     vehicles = collection(db, "admin_settings", uid, "vehicles");
-    await registerFleet();
+    if(!window.irisAllowed)await registerFleet();
     if (session !== generation) return;
     let revision = 0;
     unsubscribe = onSnapshot(
@@ -1762,7 +1763,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       // Preserve already unlocked private notes on trusted devices.
       // They are independent of fleet registration and normal booking edits.
       try {
-        const saved = localStorage["irisSetup-" + uid];
+        const saved = !window.irisAllowed && localStorage["irisSetup-" + uid];
         if (saved) await unlock(saved);
       } catch {}
       if (session !== generation) return;

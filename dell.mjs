@@ -50,6 +50,7 @@ export function connect(auth,url){
   const listeners=new Set();
   let rows=new Map(), revision=null, pending, timer;
   async function request(path,body){
+    if(auth.staff)return auth.staff({action:path.slice(1),...body});
     const user=auth.currentUser;
     if(!user)throw Error('Sign in again.');
     const res=await fetch(url+path,{

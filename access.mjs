@@ -1,5 +1,5 @@
 const endpoint='https://iris-admin.blackiris-gps.workers.dev';
-const sections={today:'Today',bookings:'Bookings',planning:'Planning',finance:'Finance totals',vehicles:'My vehicles',compare:'Bookings per vehicle',service:'Tasks & alerts',expenses:'Office expenses',bank:'Bank transfers',inventory:'Inventory',billing:'Facturation history',contracts:'Contracts history',blacklist:'Black Liste'};
+const sections={today:'Today',bookings:'Bookings',planning:'Planning',finance:'Finance & Reports',vehicles:'My vehicles',compare:'Compare vehicles',service:'Tasks & alerts',expenses:'Office expenses',bank:'Bank transfers',inventory:'Inventory',billing:'Facturation',contracts:'Contracts',blacklist:'Black Liste'};
 const formFields={blacklist:['name'],service:['description','dueDate'],expenses:['title','date','amount'],bank:['title','date','amount'],bookings:['clientName','location','agent']};
 const labels={name:'Full name',clientName:'Client',carName:'Vehicle',start:'Pickup',end:'Return',price:'Daily rate',amountReceived:'Advance',date:'Date',dueDate:'Due',bookingsCount:'Bookings',rest:'Balance',extraAmount:'Extras',restPaid:'Balance paid',contractNumber:'Contract number',createdAt:'Created'};
 const label=k=>labels[k]||k[0].toUpperCase()+k.slice(1);
@@ -39,11 +39,11 @@ function popup(title,html,onSave){
 function memberEditor(m,save){
  const enabled=m.enabled!==false;
  const permissionRows=Object.entries(sections).map(([key,name])=>{
-  const choices=formFields[key]?['view','add','edit','delete']:['view'];
+  const choices=formFields[key]||['billing','contracts'].includes(key)?['view','add','edit','delete']:['view'];
   return '<div class="biPermission" data-key="'+key+'"><b>'+name+'</b>'+choices.map(op=>'<label><input type="checkbox" aria-label="'+name+' '+op+'" value="'+op+'" '+(m.permissions?.[key]?.includes(op)?'checked':'')+'>'+label(op)+'</label>').join('')+'</div>';
  }).join('');
  const d=popup(m.id?'Edit employee':'Add employee','<div class="biForm">'+field('name',m.name)+field('email',m.email,'email')+field('password','','password',!!m.id,m.id?'New password · leave blank to keep':'Password · at least 12 characters')+
- '<label class="biCheck"><input type="checkbox" name="enabled" '+(enabled?'checked':'')+'> Account active</label></div><label class="biCheck"><input type="checkbox" data-show> Show password</label><p>Give the password directly to the employee. You can replace it later.</p><h3>Section access</h3><p>Unchecked sections stay hidden. Booking edits cover the client name, location and agent. Document histories are view only.</p><div class="biRules">'+permissionRows+'</div>'+
+ '<label class="biCheck"><input type="checkbox" name="enabled" '+(enabled?'checked':'')+'> Account active</label></div><label class="biCheck"><input type="checkbox" data-show> Show password</label><p>Give the password directly to the employee. You can replace it later.</p><h3>Section access</h3><p>Unchecked sections stay hidden. Edit includes corrections. Changing an account signs it out on every device.</p><div class="biRules">'+permissionRows+'</div>'+
  (m.activity?.length?'<h3>Recent activity</h3>'+m.activity.map(a=>'<p>'+esc(date(a.at))+' · '+esc(a.event)+'</p>').join(''):''),async (values,dialog)=>{
   const permissions={};
   for(const row of dialog.querySelectorAll('[data-key]')){
@@ -59,16 +59,17 @@ function memberEditor(m,save){
  };
 }
 function team(root,send,members){
- root.innerHTML=bar('Team','Only you can manage employee accounts.',btn('Refresh','refresh')+btn('Add employee','add','primary'))+'<p role="alert"></p><div class="biList">'+(members.length?members.map((m,i)=>'<article><div><strong>'+esc(m.name)+'</strong><p>'+esc(m.email)+'</p><small>'+Object.keys(m.permissions).length+' sections · '+(m.activity.length?esc(date(m.activity[0].at)):'No activity yet')+'</small></div><div class="biActions"><span class="biPill '+(!m.enabled?'off':'')+'">'+(m.enabled?'Active':'Disabled')+'</span>'+btn('Manage','edit'+i)+btn(m.enabled?'Disable':'Enable','toggle'+i)+btn('Remove','remove'+i,'danger')+'</div></article>').join(''):'<article><p>No employees yet. Add an employee to choose what they can see.</p></article>')+'</div>';
+ root.innerHTML=bar('Team','Only you can manage employee accounts.',btn('Activity history','activity')+btn('Refresh','refresh')+btn('Add employee','add','primary'))+'<p role="alert"></p><div class="biList">'+(members.length?members.map((m,i)=>'<article><div><strong>'+esc(m.name)+'</strong><p>'+esc(m.email)+'</p><small>'+Object.keys(m.permissions).length+' sections · '+(m.activity.length?esc(date(m.activity[0].at)):'No activity yet')+'</small></div><div class="biActions"><span class="biPill '+(!m.enabled?'off':'')+'">'+(m.enabled?'Active':'Disabled')+'</span>'+btn('Edit','edit'+i)+btn(m.enabled?'Suspend':'Enable','toggle'+i)+btn('Remove','remove'+i,'danger')+'</div></article>').join(''):'<article><p>No employees yet. Add an employee to choose what they can see.</p></article>')+'</div>';
  const save=async p=>team(root,send,(await send(p)).members);
  root.onclick=async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const op=b.dataset.act,m=members[Number(op.match(/\d+$/)?.[0])];
   try{
+   if(op==='activity')return await historyView(root,send);
    if(op==='refresh')await save({action:'team'});
    if(op==='add'||op.startsWith('edit'))memberEditor(m||{},save);
-   if(op.startsWith('toggle')&&confirm((m.enabled?'Disable ':'Enable ')+m.name+'?'))await save({...m,enabled:!m.enabled,action:'save'});
-   if(op.startsWith('remove')&&confirm('Remove '+m.name+' and their account history?'))await save({action:'remove',id:m.id,version:m.version});
+   if(op.startsWith('toggle')&&confirm((m.enabled?'Suspend access on every device for ':'Enable ')+m.name+'?'))await save({...m,enabled:!m.enabled,action:'save'});
+   if(op.startsWith('remove')&&confirm('Remove '+m.name+'? Their activity history will stay on file.'))await save({action:'remove',id:m.id,version:m.version});
   }catch(err){error(root,err)}
  };
 }
@@ -120,34 +121,103 @@ export async function owner(root,key,getToken){
   else records(root,key,['view','add','edit','delete'],send,await send({action:'view',section:key}));
  }catch(e){error(root,e);root.firstChild?.nodeType===3&&root.firstChild.remove()}
 }
+export async function creator(id,user,note){
+ const r=await request('/team',{action:'creator',id},'Bearer '+await user.getIdToken());
+ if(r.actor)note.textContent=' · Created by '+r.actor;
+}
+async function historyView(root,send){
+ const log=await send({action:'history'});
+ root.innerHTML=bar('Activity history','New records show who created them. Earlier records may have no author.',btn('Back to Team','back'))+
+ '<div class="biForm"><input type="search" class="biSearch" placeholder="Find a name, record or section" aria-label="Search activity"><select aria-label="Filter changes"><option value="">All changes</option><option value="add">Created</option><option value="edit">Edited</option><option value="delete">Deleted</option></select></div><p role="alert"></p><div class="biList" style="margin:16px 0"></div>'+btn('Earlier activity','more');
+ const search=root.querySelector('input'),filter=root.querySelector('select'),more=root.querySelector('[data-act=more]');
+ function draw(){
+  more.hidden=!log.before;
+  const rows=log.events.filter(v=>(!filter.value||filter.value===v.action)&&norm([v.actor,v.label,v.record,sections[v.section]||v.section].join(' ')).includes(norm(search.value)));
+  root.querySelector('.biList').innerHTML=rows.map(v=>'<article><div><strong>'+esc(sections[v.section]||'Team')+' · '+esc(v.label)+'</strong><p>'+({add:'Created',delete:'Deleted',edit:'Edited'})[v.action]+' by '+esc(v.actor)+'</p></div><small>'+esc(date(v.at))+'</small></article>').join('')||'<article>No matching activity yet.</article>';
+ }
+ search.oninput=filter.onchange=draw;draw();
+ root.onclick=async e=>{
+  const action=e.target.dataset.act;
+  try{
+   if(action==='back')team(root,send,(await send({action:'team'})).members);
+   if(action==='more'&&log.before){more.disabled=true;const older=await send({action:'history',before:log.before});log.events.push(...older.events);log.before=older.before;draw()}
+  }catch(err){error(root,err)}finally{more.disabled=false}
+ };
+}
+export async function isEmployee(email){
+ const route=await request('/staff',{action:'route',email}).catch(e=>{
+  if(e.status===401||e.status===400||e.status===503)return {employee:false};
+  throw e;
+ });
+ return route.employee;
+}
 export async function staff(email,password){
  const account=await request('/staff',{action:'login',email,password});
- const auth='Staff '+account.token;
- const exit=()=>location.replace(location.pathname);
+ const auth='Staff '+account.token,permissions=account.permissions;
+ const can=(k,op='view')=>!!permissions[k]?.includes(op);
+ let ended=false;
+ function exit(){
+  if(ended)return;ended=true;
+  document.documentElement.style.visibility='hidden';location.replace(location.pathname);
+ }
  const send=async p=>{
   try{return await request('/staff',p,auth)}
   catch(e){if(e.status===401)exit();throw e}
  };
- const keys=Object.keys(sections).filter(k=>account.permissions[k]?.includes('view'));
- const shell=document.createElement('section');shell.className='biAccess biStaff';
- shell.innerHTML='<header><strong>Black Iris Cars</strong><span>'+esc(account.name)+'</span>'+btn('Sign out','logout')+'</header><div class="biInner"><nav>'+keys.map(k=>btn(sections[k],k)).join('')+'</nav><div class="biBody"></div></div>';
- for(const el of document.body.children)el.inert=true;
- document.body.append(shell);
- const body=shell.querySelector('.biBody');
- let sequence=0;
- async function show(k){
-  const id=++sequence;body.onclick=null;body.textContent='Loading…';
-  shell.querySelectorAll('nav button').forEach(b=>b.classList.toggle('primary',b.dataset.act===k));
-  try{
-   const data=await send({action:'view',section:k});
-   if(id===sequence)records(body,k,account.permissions[k],send,data);
-  }catch(e){if(id===sequence)body.textContent=e.message}
- }
- shell.querySelector('nav').onclick=e=>{if(e.target.dataset.act)show(e.target.dataset.act)};
- shell.querySelector('header button').onclick=async()=>{shell.remove();try{await send({action:'logout'})}finally{exit()}};
- if(keys.length)show(keys[0]);else body.textContent='No sections assigned. Ask the owner to enable access.';
+ const map={dashboard:'today',plan:'planning',garage:'vehicles',fleet:'inventory',alerts:'service'};
+ const allowed=k=>k==='tools'||can(map[k]||k);
  const check=()=>send({action:'check'}).catch(()=>{});
- setInterval(check,20000);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
- window.addEventListener('pageshow',e=>{if(e.persisted)exit()});
+ const names=['dashboard','bookings','plan','finance','garage','compare','service','expenses','bank','fleet','blacklist'];
+ function configure(){
+  window.irisAllowed=allowed;
+  const hide=['#view-fleet details','#view-fleet .drag-handle','#newVehicle','#linkGoogle','#phoneSetup','[data-do="phoneSettings"]','#view-add-car','[onclick*="editCar"]','[onclick*="deleteCar"]','#view-fleet [onclick*="add-car"]','[data-do="deleteVehicle"]'];
+  for(const k of [...names,'team','add-car','alerts']){
+   if(allowed(k))continue;
+   hide.push('#nav-'+k,'#dock-'+k,'#view-'+k,'[data-do="go"][data-id="'+k+'"]','[onclick*="switchTab(\''+k+'\'"]');
+   document.getElementById('nav-'+k)?.closest('li')?.remove();
+  }
+  for(const [key,site] of [['contracts','contracts'],['billing','facture']]){
+   const link=document.querySelector('a[href$="open='+site+'"]');
+   if(!can(key))link?.closest('li')?.remove();
+   else if(link)link.href='./admin.html?open='+site;
+  }
+  for(const g of document.querySelectorAll('#sidebar .navGroup')){
+   let next=g.nextElementSibling;
+   if(!next||next.classList.contains('navGroup'))g.hidden=true;
+  }
+  if(!can('bookings'))hide.push('[data-do="open"]');
+  if(!can('bookings','add'))hide.push('[data-do="new"]','[data-do="bookFree"]','[data-do="planBooking"]','#bookingEditor:not(.hasDraft)');
+  if(!can('bookings','edit'))hide.push(...['edit','returned','pay','unpay'].map(k=>'[data-do="'+k+'"]'));
+  if(!can('bookings','delete'))hide.push('[data-do="cancel"]');
+  if(!can('service','add'))hide.push('#serviceForm:not(:has(#editingServiceId[data-editing]))');
+  if(!can('service','edit'))hide.push('[onclick*="editService"]','[onclick*="markServiceDone"]');
+  if(!can('service','delete'))hide.push('[onclick*="deleteService"]');
+  for(const [k,form,del] of [['expenses','expense','Expense'],['bank','transfer','Transfer']]){
+   if(!can(k,'add'))hide.push('#'+form+'Form');
+   if(!can(k,'delete'))hide.push('[onclick*="delete'+del+'"]');
+  }
+  const style=document.createElement('style');
+  style.textContent=hide.join(',')+'{display:none!important}#dock{grid-template-columns:repeat('+Math.max(1,1+['today','bookings','planning','finance'].filter(k=>can(k)).length)+',1fr)!important}';
+  document.head.append(style);
+  setInterval(()=>{if(!document.hidden)check()},3000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+  window.addEventListener('pageshow',e=>{if(e.persisted)exit()});
+ }
+ function start(){
+  const first=names.find(allowed);
+  if(first)document.getElementById('nav-'+first)?.click();
+  else{
+   document.querySelectorAll('.page-view').forEach(v=>v.classList.add('hidden'));
+   const area=document.createElement('div');area.className='page-view biAccess';
+   const links=[...document.querySelectorAll('a[href*="admin.html?open="]')];
+   area.innerHTML=bar('Black Iris Cars',links.length?'Open your documents.':'No sections assigned. Ask the owner for access.');
+   for(const link of links){const b=document.createElement('button');b.className='biBtn';b.textContent=link.textContent;b.onclick=()=>link.click();area.append(b)}
+   document.querySelector('main>.custom-scroll').prepend(area);
+   document.getElementById('desktopTitle').textContent='Admin';
+  }
+ }
+ async function blacklist(root){
+  try{records(root,'blacklist',permissions.blacklist,send,await send({action:'view',section:'blacklist'}))}catch(e){error(root,e)}
+ }
+ return {id:account.id,permissions,configure,start,send,blacklist,logout:async()=>{try{await send({action:'logout'})}finally{exit()}}};
 }
