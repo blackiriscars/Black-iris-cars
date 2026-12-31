@@ -4,7 +4,7 @@ import {
   onSnapshot,
   runTransaction,
   Timestamp,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./dell.mjs";
 
 const $ = (id) => document.getElementById(id),
   val = (id) => $(id).value;

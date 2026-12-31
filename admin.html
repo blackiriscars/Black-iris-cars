@@ -910,9 +910,9 @@
     <script type="module">
         import { getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getFirestore, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { connect, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs";
 
-        import {install,styleReport} from './admin-tools.js?v=8'
+        import {install,styleReport} from './admin-tools.js?v=dell1'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
         const firebaseConfig = {
@@ -927,7 +927,7 @@
         
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
-        const db = getFirestore(app);
+        const db = connect(auth,"https://iris-admin.blackiris-gps.workers.dev");
         const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
         function updateConnection() {
             document.getElementById('offlineNotice').hidden = !standalone || navigator.onLine;
@@ -1042,6 +1042,15 @@
                 linkGoogle.classList.toggle('hidden', user.providerData.some(p => p.providerId === 'google.com'));
                 loginForm.reset();
                 if (currentUser?.uid === user.uid) return;
+                try {
+                    await db.refresh();
+                } catch {
+                    loginScreen.classList.remove('hidden');
+                    sessionCheck.hidden=false;
+                    sessionCheck.textContent='Your records could not load. Check the Dell connection and reload.';
+                    return;
+                }
+                if(auth.currentUser!==user)return;
                 currentUser = user;
 
                 iris.init(user.uid).catch(e=>alert(e.message))
@@ -1182,6 +1191,10 @@
                 rows.push({id:doc.id, data:listing});
             });
             rows.sort((a,b) => a.data.sortOrder - b.data.sortOrder || (a.id < b.id ? -1 : 1));
+            if (!rows.length) {
+                latestFleet = null;
+                return;
+            }
             latestFleet = rows;
             void publishFleet();
         }
@@ -1325,11 +1338,11 @@
                 animation: 150,
                 handle: '.drag-handle', 
                 ghostClass: 'sortable-ghost',
-                onEnd: async function (evt) { await updateOrderInFirebase(); }
+                onEnd: async function (evt) { await updateListingOrder(); }
             });
         }
 
-        async function updateOrderInFirebase() {
+        async function updateListingOrder() {
             const grid = document.getElementById('carsGrid');
             const items = grid.querySelectorAll('.car-item-el');
             const batch = writeBatch(db);
@@ -1453,9 +1466,23 @@
         const phoneData = {};
         async function loadPhoneAlerts(user) {
             try {
-                const {phoneAlerts}=await import('./phone.mjs?v=7');
+                const {phoneAlerts}=await import('./phone.mjs?v=dell1');
                 if(auth.currentUser?.uid!==user.uid)return;
-                syncPhone=phoneAlerts(user,doc(db,'_fleet_notifications','phone'),{onSnapshot,setDoc});
+                const ref=doc(db,'_fleet_notifications','phone');
+                // Copy the existing on/off preference once. Never overwrite a setting already on the Dell.
+                if(!db.read(ref).exists()){
+                    try {
+                        const legacy=await fetch('https://firestore.googleapis.com/v1/projects/'+firebaseConfig.projectId+'/databases/(default)/documents/_fleet_notifications/phone?mask.fieldPaths=enabled',{
+                            headers:{Authorization:'Bearer '+await user.getIdToken()},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6500)
+                        });
+                        if(legacy.ok || legacy.status===404){
+                            const enabled=legacy.ok && (await legacy.json()).fields?.enabled?.booleanValue===true;
+                            await runTransaction(db,async tx=>{if(!(await tx.get(ref)).exists())tx.set(ref,{enabled})});
+                        }
+                    } catch { /* Manual enable remains available when migration is offline. */ }
+                }
+                if(auth.currentUser!==user)return;
+                syncPhone=phoneAlerts(user,ref,{onSnapshot,setDoc});
                 for(const [key,rows] of Object.entries(phoneData))syncPhone(key,rows);
             } catch {
                 document.getElementById('phoneConnection').textContent='Settings unavailable. Saved cloud reminders continue. Reload when online.';

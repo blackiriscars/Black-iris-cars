@@ -50,9 +50,9 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
     const saved='The last synced schedule stays in the cloud.';
     let message;
     if(!online())message='This device is offline. '+(enabled?saved+' Updates resume when connected.':'Reconnect to manage phone alerts.');
-    else if(!ready)message='Waiting for Firebase. '+(enabled?saved:'');
+    else if(!ready)message='Waiting for the Dell. '+(enabled?saved:'');
     else if(!enabled)message='Enable schedule sync to set up app alerts.';
-    else if(!complete())message='Waiting for booking and task changes to reach Firebase. '+saved;
+    else if(!complete())message='Waiting for booking and task changes to reach the Dell. '+saved;
     else if(issue)message=issue+' Retrying automatically. '+saved;
     else if(dirty())message='Updating the cloud schedule…';
     else message='Schedule synced. This device can go offline.';
@@ -135,7 +135,7 @@ export function phoneAlerts(user,ref,{onSnapshot,setDoc}){
       configured=true;
     }
     render();schedule();
-  },()=>{ready=false;render();status.textContent='Could not read settings. Check Firestore access.'});
+  },()=>{ready=false;render();status.textContent='Could not read settings. Check the Dell connection.'});
   return (key,values)=>{data[key]=values;render();schedule()};
 }
 
