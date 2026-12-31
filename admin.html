@@ -31,13 +31,30 @@
         captureFleet();
         window.addEventListener("hashchange",captureFleet);
     </script>
+    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
     <link rel="preconnect" href="https://iris-admin.blackiris-gps.workers.dev" crossorigin>
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
     <link rel="modulepreload" href="./dell.mjs?v=roles3">
     <link rel="modulepreload" href="./admin-tools.js?v=roles4">
     <link rel="modulepreload" href="./money.mjs?v=1">
-    <script async type="module" src="./admin-start.mjs?v=1"></script>
+    <script>
+        // Keep a retry available if a network outage prevents the modules loading.
+        setTimeout(()=>{
+            const screen=document.getElementById('login-screen');
+            if(!screen?.classList.contains('restoring'))return;
+            const status=document.getElementById('sessionCheck');
+            const retry=document.createElement('button');
+            retry.type='button';
+            retry.textContent='Retry connection';
+            retry.onclick=()=>location.reload();
+            status.replaceChildren(retry);
+            status.hidden=false;
+            screen.classList.remove('restoring');
+        },20000);
+    </script>
+    <script async type="module" src="./admin-start.mjs?v=2"></script>
     <script defer src="pricing.js?v=fleet3"></script>
     <link rel="stylesheet" href="./admin-base.css?v=1">
     <link media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -74,6 +91,11 @@
         }
     </style>
     <link rel="stylesheet" href="./access.css?v=3">
+    <style>
+        #login-screen.restoring > div { display:none }
+        #login-screen.restoring::after {content:"";width:28px;height:28px;border-radius:50%;border:3px solid #ffffff40;border-top-color:white;animation:iris-spin .8s linear infinite}
+        @keyframes iris-spin {to{transform:rotate(360deg)}}
+    </style>
 </head>
 <body class="bg-gray-50 text-gray-800 font-sans h-[100dvh] w-full overflow-hidden flex flex-col md:flex-row">
 
@@ -175,20 +197,14 @@
             </div>
         </div>
     </div>
-    <div id="login-screen" class="fixed inset-0 bg-slate-900 z-[100] flex items-center justify-center p-4">
+    <div id="login-screen" class="restoring fixed inset-0 bg-slate-900 z-[100] flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
             <div class="bg-indigo-600 p-8 text-center">
                 <i class="fas fa-shield-alt text-5xl text-indigo-200 mb-4"></i>
                 <h2 class="text-2xl font-bold text-white tracking-wide">Black Iris Fleet</h2>
                 <p class="text-indigo-200 text-sm mt-1">Admin Control Panel</p>
             </div>
-            <p id="sessionCheck" class="p-8 text-center text-slate-600" role="status">Checking your sign-in…</p>
-            <div hidden id="earlyDocuments" class="px-6 pb-6">
-                <div class="grid grid-cols-2 gap-3">
-                    <button type="button" data-fast="facture" class="rounded-lg bg-indigo-50 text-indigo-700 py-3 font-semibold">Facturation</button>
-                    <button type="button" data-fast="contracts" class="rounded-lg bg-indigo-50 text-indigo-700 py-3 font-semibold">Contracts</button>
-                </div>
-            </div>
+            <p id="sessionCheck" class="p-8 text-center text-slate-600" role="status"></p>
             <form hidden id="loginForm" class="p-8 space-y-6">
                 <div id="loginError" role="alert" class="hidden bg-red-50 text-red-600 text-sm p-3 rounded-lg flex items-center gap-2">
                     <i class="fas fa-exclamation-circle"></i> <span id="errorMsg">Invalid credentials</span>
@@ -929,8 +945,8 @@
 
 
     <script type="module">
-        import { onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import {auth, db, standalone, employee, ownerUid, firebaseConfig, persistence, useStaff, initialRecords} from './admin-start.mjs?v=1';
+        import { onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, browserPopupRedirectResolver, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {auth, db, standalone, employee, ownerUid, firebaseConfig, useStaff, initialRecords} from './admin-start.mjs?v=2';
         import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles3";
 
         import {install,styleReport} from './admin-tools.js?v=roles4'
@@ -1036,10 +1052,6 @@
 
         // Finish session restoration before offering a new email or Google sign-in.
         const sessionCheck = document.getElementById('sessionCheck');
-        const slowSession = setTimeout(() => {
-            sessionCheck.textContent = 'Still checking your session. Check your connection and reopen the app.';
-        }, 15000);
-        if (!await persistence) showLoginError('This device may not remember your sign-in. Check website storage settings.');
         const documentsHost='https://iris-admin.blackiris-gps.workers.dev';
         async function documentAction(user,action) {
             const result=await fetch(documentsHost+action,{
@@ -1065,6 +1077,7 @@
             }catch{
                 status.textContent='Connexion au Dell indisponible. ';
                 const retry=doc.createElement('button');
+                if(doc===document)document.getElementById('login-screen').classList.remove('restoring');
                 retry.textContent='Réessayer';retry.onclick=()=>openDocument(user,site,doc);
                 status.append(retry);
             }
@@ -1084,19 +1097,12 @@
                 openDocument(user,site,tab.document);
             });
         }
-        const earlyDocuments=document.getElementById('earlyDocuments');
-        earlyDocuments.onclick=event=>{
-            const site=event.target.dataset.fast;
-            if(auth.currentUser?.uid===ownerUid && ['facture','contracts'].includes(site))
-                document.querySelector('a[href="./admin.html?open='+site+'"]').click();
-        };
         onAuthStateChanged(auth, async (user) => {
-            earlyDocuments.hidden=true;
-            clearTimeout(slowSession);
             sessionCheck.hidden = true;
             if(employee){if(user)location.reload();return}
             loginForm.hidden = !!user && user.uid === ownerUid;
             const loginScreen = document.getElementById('login-screen');
+            loginScreen.classList.toggle('restoring',!!user && user.uid===ownerUid);
             if (user) {
                 if (user.uid !== ownerUid) {
                     loginScreen.classList.remove('hidden');
@@ -1110,23 +1116,21 @@
                 if(site==='facture'||site==='contracts')return openDocument(user,site);
                 if (currentUser?.uid === user.uid) return;
                 try {
-                    sessionCheck.textContent='Loading your records…';
-                    sessionCheck.hidden=false;
-                    earlyDocuments.hidden=false;
                     await initialRecords(user);
                 } catch {
-                    loginScreen.classList.remove('hidden');
+                    if(auth.currentUser!==user)return;
+                    loginScreen.classList.remove('hidden','restoring');
                     sessionCheck.hidden=false;
                     sessionCheck.textContent='Your records could not load. Check the Dell connection and reload.';
                     return;
                 }
                 if(auth.currentUser!==user)return;
-                earlyDocuments.hidden=true;
                 sessionCheck.hidden=true;
                 currentUser = user;
 
                 iris.init(user.uid).catch(e=>alert(e.message))
-                loginScreen.classList.add('hidden'); 
+                loginScreen.classList.remove('restoring');
+                loginScreen.classList.add('hidden');
                 loadPhoneAlerts(user);
                 loadBookings();
                 loadServices();
@@ -1175,12 +1179,12 @@
                 }catch(e){alert('Could not load Admin. Reopen and try again.');location.reload()}
             });
         });
-        googleLogin.onclick = () => login(googleLogin, () => signInWithPopup(auth, provider));
+        googleLogin.onclick = () => login(googleLogin, () => signInWithPopup(auth, provider, browserPopupRedirectResolver));
         linkGoogle.onclick = async () => {
             if (auth.currentUser?.uid !== ownerUid) return;
             linkGoogle.disabled = true;
             try {
-                await linkWithPopup(auth.currentUser, provider);
+                await linkWithPopup(auth.currentUser, provider, browserPopupRedirectResolver);
                 linkGoogle.classList.add('hidden');
                 alert('Google linked. You can now sign in with Google or your password.');
             } catch (error) {

@@ -1,5 +1,5 @@
 // Begin restoring the signed-in owner while the browser loads the dashboard.
-import {getAuth, setPersistence, browserLocalPersistence} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {connect} from "./dell.mjs?v=roles3";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 const ownerUid = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
@@ -14,16 +14,18 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+// getAuth preloads the Google popup iframe on Safari, even on a returning
+// visit. Use the resolver only on explicit Google actions in admin.html.
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const auth = initializeAuth(app, {
+  persistence: standalone
+    ? [browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence]
+    : [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence]
+});
 let employee=null;
 const db = connect({get currentUser(){return auth.currentUser},get staff(){return employee?.send}},"https://iris-admin.blackiris-gps.workers.dev");
-const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 export {auth, db, standalone, employee, ownerUid, firebaseConfig};
 export function useStaff(session){employee=session}
-export const persistence = standalone
-  ? Promise.resolve().then(()=>setPersistence(auth,browserLocalPersistence)).then(()=>true,()=>false)
-  : Promise.resolve(true);
-
 let first;
 const target=new URLSearchParams(location.search).get('open');
 if(!['facture','contracts'].includes(target) && auth.authStateReady){
