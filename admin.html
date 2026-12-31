@@ -249,8 +249,8 @@
                 <li><button type="button" onclick="showAllFleet()" class="nav-item" id="nav-fleet"><i class="fas fa-list"></i><span>Inventory</span></button></li>
                 <li><button type="button" onclick="switchTab('add-car', true)" class="nav-item" id="nav-add-car"><i class="fas fa-plus"></i><span>Add a listing</span></button></li>
 
-                <li><a class="nav-item" href="https://black-iris-5dce4a54dc0a.gamihanas0.workers.dev/" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-invoice"></i> Facturation</a></li>
-                <li><a class="nav-item" href="https://blackiriscars.github.io/contracts/" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-signature"></i> Contracts</a></li>
+                <li><a class="nav-item" href="./admin.html?open=facture" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-invoice"></i> Facturation</a></li>
+                <li><a class="nav-item" href="./admin.html?open=contracts" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-signature"></i> Contracts</a></li>
                 <li><a class="nav-item" href="./index.html"><i class="fas fa-globe"></i> Website</a></li>
             </ul>
         </nav>
@@ -1027,6 +1027,34 @@
                 showLoginError('This device may not remember your sign-in. Check website storage settings.');
             }
         }
+        const documentsHost='https://iris-admin.blackiris-gps.workers.dev';
+        async function documentAction(user,action) {
+            const result=await fetch(documentsHost+action,{
+                method:'POST', credentials:'omit', cache:'no-store',redirect:'error',
+                headers:{Authorization:'Bearer '+await user.getIdToken()},
+                signal:AbortSignal.timeout(22000)
+            });
+            if(!result.ok) throw Error('Documents unavailable');
+            return result.json();
+        }
+        async function openDocument(user,site) {
+            sessionCheck.hidden=false;
+            sessionCheck.textContent=site==='facture'?'Ouverture de la facturation…':'Ouverture des contrats…';
+            try{
+                const {ticket}=await documentAction(user,'/issue/'+site);
+                if(auth.currentUser!==user || !/^[A-Za-z0-9_-]{43}$/.test(ticket))throw Error();
+                const form=document.createElement('form'),input=document.createElement('input');
+                form.action=documentsHost+'/redeem';
+                form.method='POST';
+                input.type='hidden';input.name='ticket';input.value=ticket;
+                form.append(input);document.body.append(form);form.submit();
+            }catch{
+                sessionCheck.textContent='Connexion au Dell indisponible. ';
+                const retry=document.createElement('button');
+                retry.textContent='Réessayer';retry.onclick=()=>location.reload();
+                sessionCheck.append(retry);
+            }
+        }
         onAuthStateChanged(auth, async (user) => {
             clearTimeout(slowSession);
             sessionCheck.hidden = true;
@@ -1041,6 +1069,8 @@
                 }
                 linkGoogle.classList.toggle('hidden', user.providerData.some(p => p.providerId === 'google.com'));
                 loginForm.reset();
+                const site=new URLSearchParams(location.search).get('open');
+                if(site==='facture'||site==='contracts')return openDocument(user,site);
                 if (currentUser?.uid === user.uid) return;
                 try {
                     await db.refresh();
@@ -1103,6 +1133,8 @@
 
         window.handleLogout = async function() {
             if(confirm("Sign out on this device? To stay signed in, just close the app.")) {
+                try { await documentAction(auth.currentUser,'/end') }
+                catch { alert('Close any open document tabs. The Dell could not confirm sign-out for those tabs.') }
                 iris.lock();await signOut(auth);
                 window.location.reload();
             }
