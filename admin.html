@@ -37,7 +37,7 @@
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
     <link rel="modulepreload" href="./dell.mjs?v=roles3">
-    <link rel="modulepreload" href="./admin-tools.js?v=staff6">
+    <link rel="modulepreload" href="./admin-tools.js?v=staff7">
     <link rel="modulepreload" href="./money.mjs?v=1">
     <script>
         // Keep a retry available if a network outage prevents the modules loading.
@@ -949,7 +949,7 @@
         import {auth, db, standalone, employee, ownerUid, firebaseConfig, useStaff, initialRecords} from './admin-start.mjs?v=2';
         import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles3";
 
-        import {install,styleReport} from './admin-tools.js?v=staff6'
+        import {install,styleReport} from './admin-tools.js?v=staff7'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
         function updateConnection() {
@@ -999,7 +999,7 @@
                     return;
                 }
                 root.textContent='Loading…';
-                import('./access.mjs?v=6').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=7').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1161,7 +1161,7 @@
             const email=document.getElementById('email').value.trim();
             const password=document.getElementById('password').value;
             login(loginForm.querySelector('[type="submit"]'),async()=>{
-                const access=await import('./access.mjs?v=6');
+                const access=await import('./access.mjs?v=7');
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
                 const session=await access.staff(email,password);
                 if(auth.currentUser)return;
@@ -2717,7 +2717,7 @@
                 const note=document.createElement('small');
                 note.id='bookingAuthor';
                 document.getElementById('modalContract').after(note);
-                import('./access.mjs?v=6').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+                import('./access.mjs?v=7').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
             }
 
 

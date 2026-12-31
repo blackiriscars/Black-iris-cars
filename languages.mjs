@@ -21,8 +21,40 @@ Black List|Liste noire|القائمة السوداء
 Sign out|Déconnexion|تسجيل الخروج
 Daily schedule|Programme du jour|برنامج اليوم
 Notifications|Notifications|الإشعارات
-Returns today|Retours du jour|السيارات العائدة اليوم
-No returns today|Aucun retour aujourd’hui|لا توجد سيارات عائدة اليوم
+Day plan|Planning du jour|برنامج اليوم
+Planning date|Date du planning|تاريخ الجدول
+Check availability|Vérifier la disponibilité|التحقق من التوفر
+All vehicles|Tous les véhicules|جميع السيارات
+Filter by vehicle|Filtrer par véhicule|تصفية حسب السيارة
+Free all day|Disponible toute la journée|متاحة طوال اليوم
+No cars free for the full period.|Aucun véhicule disponible pour toute la période.|لا توجد سيارات متاحة طوال الفترة.
+No cars in My vehicles.|Aucun véhicule dans « Mes véhicules ».|لا توجد سيارات في «سياراتي».
+Free for the whole period|Disponible sur toute la période|متاحة طوال الفترة
+Check before booking|Vérifier avant de réserver|تحقق قبل الحجز
+Only cars with a registered plate can be checked.|Seuls les véhicules avec une immatriculation enregistrée peuvent être vérifiés.|يمكن التحقق فقط من السيارات ذات اللوحات المسجلة.
+Book|Réserver|احجز
+Returns|Retours|الاسترجاعات
+Pickups|Départs|التسليمات
+Returned|Restitué|تم الاسترجاع
+Mark returned|Marquer comme restitué|تأكيد الاسترجاع
+On rent all day|En location toute la journée|مؤجرة طوال اليوم
+All day|Toute la journée|طوال اليوم
+Pickup date|Date de départ|تاريخ التسليم
+Pickup time|Heure de départ|وقت التسليم
+Return date|Date de retour|تاريخ الاسترجاع
+Return time|Heure de retour|وقت الاسترجاع
+Choose pickup and return dates and times.|Choisissez les dates et heures de départ et de retour.|اختر تاريخ ووقت التسليم والاسترجاع.
+Return must be after pickup.|Le retour doit avoir lieu après le départ.|يجب أن يكون الاسترجاع بعد التسليم.
+No pickups or returns|Aucun départ ni retour|لا تسليمات ولا استرجاعات
+Nothing scheduled for today.|Rien de prévu aujourd’hui.|لا شيء مقرر اليوم.
+Nothing scheduled for tomorrow.|Rien de prévu demain.|لا شيء مقرر غدًا.
+Mon|Lun.|الإثنين
+Tue|Mar.|الثلاثاء
+Wed|Mer.|الأربعاء
+Thu|Jeu.|الخميس
+Fri|Ven.|الجمعة
+Sat|Sam.|السبت
+Sun|Dim.|الأحد
 Pickup|Départ|التسليم
 Return|Retour|الاسترجاع
 Departure|Départ|المغادرة
@@ -134,10 +166,29 @@ Open your documents.|Ouvrez vos documents.|افتح مستنداتك.
 No sections assigned. Ask the owner for access.|Aucune rubrique attribuée. Contactez le propriétaire.|لا توجد أقسام مخصصة لك. تواصل مع المالك.
 `.trim().split('\n').map(line=>line.split('|'));
 const labels=new Map(strings.map(row=>[row[0].toLowerCase(),row]));
+const months='Jan Feb Mar Apr May Jun Jul Aug Sept Oct Nov Dec'.split(' ');
+const weekdays='Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.split(' ');
+function planningText(s,lang){
+ const fr=lang==='fr';
+ const unavailable=s.match(/^Unavailable · (\d+)$/);
+ if(unavailable)return (fr?'Indisponibles':'غير متاحة')+' · '+unavailable[1];
+ const trip=s.match(/^(Pickup|Return) (.+)$/);
+ const value=trip?trip[2]:s;
+ const prefix=trip?labels.get(trip[1].toLowerCase())[fr?1:2]+' ':'';
+ if(trip && /^\d{2}:\d{2}$/.test(value))return prefix+value;
+ const date=value.match(/^(?:(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),? )?(\d{1,2}) ([A-Za-z]+)( \d{4})?( · \d{2}:\d{2})?$/);
+ if(!date)return;
+ const idx=months.findIndex(m=>m.slice(0,3)===date[3].slice(0,3));
+ if(idx<0)return;
+ const locale=fr?'fr-FR':'ar-MA';
+ const month=new Intl.DateTimeFormat(locale,{month:date[1]?'long':'short',timeZone:'UTC'}).format(Date.UTC(2024,idx,1));
+ const weekday=date[1]?new Intl.DateTimeFormat(locale,{weekday:'long',timeZone:'UTC'}).format(Date.UTC(2024,0,1+weekdays.indexOf(date[1])))+' ':'';
+ return prefix+weekday+date[2]+' '+month+(date[4]||'')+(date[5]||'');
+}
 export function translate(text,lang){
  if(lang!=='fr'&&lang!=='ar')return text;
  const s=text.trim(), row=labels.get(s.toLowerCase());
- let result=row?.[lang==='fr'?1:2];
+ let result=row?.[lang==='fr'?1:2] ?? planningText(s,lang);
  const days=s.match(/^In (\d+) days$/);
  if(days)result=lang==='fr'?'Dans '+days[1]+' jours':'بعد '+days[1]+' أيام';
  const count=s.match(/^(View )?(\d+) reminders?$/);

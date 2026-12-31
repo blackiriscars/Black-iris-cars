@@ -24,10 +24,22 @@ test('Add-only staff cannot edit, complete or delete existing tasks',()=>{
   assert.ok(html.split('window.'+f+' = ')[1].split('\n')[1].includes("if(!mayTask('"+(f==='deleteService'?'delete':'edit')+"'))return"));
  }
 });
-test('Booking-only staff see today’s active car returns without task data',()=>{
+test('Notification list and badge only count accessible tasks',()=>{
  const src=js.slice(js.indexOf('const taskList ='),js.indexOf('function dashboard()'));
- const output=runInNewContext(src+';alerts()',{window:{irisAllowed:k=>k==='bookings'},source:()=>[{id:'A',end:'2026-12-31T16:00'},{id:'B',end:'2027-01-01T12:00'}],today:()=> '2026-12-31',returned:()=>false,buttons:(_,html)=>html,rentalLabel:b=>'car'+b.id,esc:s=>s});
- assert.match(output,/carA/);assert.doesNotMatch(output,/carB/);
+ for(const view of [true,false]){
+  const ctx={window:{irisAllowed:k=>k==='bookings'||(view&&k==='service')},loaded:new Set(['tasks']),tasks:()=>[{id:'A',description:'Check oil',dueDate:'2027-01-02T10:00'}],remindersDue:t=>t,buttons:(_,html)=>html,today:()=> '2027-01-01',ms:Date.parse,DAY:86400000,name:()=>'',linked:()=>'',esc:s=>s};
+  const output=runInNewContext(src+';alerts()',ctx);
+  assert.equal(output.includes('Check oil'),view);
+  assert.doesNotMatch(output,/Pickup|Return/);
+ }
+ assert.match(js,/const badge = taskList\(\).length;/);
+});
+test('Planning labels, weekdays and trip times follow the language',()=>{
+ for(const [label,fr] of [['Free all day','Disponible toute la journée'],['Returned','Restitué'],['Day plan','Planning du jour'],['Returns','Retours'],['Pickups','Départs'],['All vehicles','Tous les véhicules'],['Thu','Jeu.'],['Pickup 27 Dec · 13:00','Départ 27 déc. · 13:00'],['Return 16:00','Retour 16:00']]){
+  assert.equal(translate(label,'fr'),fr);
+  assert.notEqual(translate(label,'ar'),label);
+  assert.equal(translate(label,'en'),label);
+ }
 });
 test('Language switches preserve option values and restore English',()=>{
  assert.equal(translate('In 3 days','fr'),'Dans 3 jours');
