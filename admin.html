@@ -31,10 +31,13 @@
         captureFleet();
         window.addEventListener("hashchange",captureFleet);
     </script>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://iris-admin.blackiris-gps.workers.dev" crossorigin>
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
+    <script defer src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+
 
                 <link rel="stylesheet" href="./admin-tools.css?v=4">
       
@@ -1037,23 +1040,39 @@
             if(!result.ok) throw Error('Documents unavailable');
             return result.json();
         }
-        async function openDocument(user,site) {
-            sessionCheck.hidden=false;
-            sessionCheck.textContent=site==='facture'?'Ouverture de la facturation…':'Ouverture des contrats…';
+        async function openDocument(user,site,doc=document) {
+            const status=doc===document?sessionCheck:doc.body;
+            status.hidden=false;
+            status.textContent=site==='facture'?'Ouverture de la facturation…':'Ouverture des contrats…';
             try{
                 const {ticket}=await documentAction(user,'/issue/'+site);
-                if(auth.currentUser!==user || !/^[A-Za-z0-9_-]{43}$/.test(ticket))throw Error();
-                const form=document.createElement('form'),input=document.createElement('input');
+                if(!doc.defaultView || doc.defaultView.document!==doc || auth.currentUser!==user || !/^[A-Za-z0-9_-]{43}$/.test(ticket))throw Error();
+                const form=doc.createElement('form'),input=doc.createElement('input');
                 form.action=documentsHost+'/redeem';
                 form.method='POST';
                 input.type='hidden';input.name='ticket';input.value=ticket;
-                form.append(input);document.body.append(form);form.submit();
+                form.append(input);doc.body.append(form);form.submit();
             }catch{
-                sessionCheck.textContent='Connexion au Dell indisponible. ';
-                const retry=document.createElement('button');
-                retry.textContent='Réessayer';retry.onclick=()=>location.reload();
-                sessionCheck.append(retry);
+                status.textContent='Connexion au Dell indisponible. ';
+                const retry=doc.createElement('button');
+                retry.textContent='Réessayer';retry.onclick=()=>openDocument(user,site,doc);
+                status.append(retry);
             }
+        }
+        for(const link of document.querySelectorAll('a[href^="./admin.html?open="]')){
+            link.addEventListener('click',event=>{
+                const user=auth.currentUser;
+                const site=new URL(link.href).searchParams.get('open');
+                if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||
+                   user?.uid!==ownerUid||!['facture','contracts'].includes(site))return;
+                const tab=window.open('about:blank','_blank');
+                if(!tab)return;
+                event.preventDefault();
+                tab.opener=null;
+                tab.document.title=site==='facture'?'Facturation':'Contracts';
+                tab.document.body.style.cssText='font:16px system-ui;padding:6vh;color:#233450';
+                openDocument(user,site,tab.document);
+            });
         }
         onAuthStateChanged(auth, async (user) => {
             clearTimeout(slowSession);
@@ -2031,7 +2050,18 @@
             exportPending=true;
             renderFinanceDashboard();
         };
+        let excelLibrary;
         async function writeExcel() {
+            if (!window.ExcelJS) {
+                excelLibrary ??= new Promise((resolve,reject)=>{
+                    const script=document.createElement('script');
+                    script.src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js";
+                    script.onload=()=>window.ExcelJS?resolve():script.onerror();
+                    script.onerror=()=>{excelLibrary=null;script.remove();reject(Error("Could not load Excel. Please try again."))};
+                    document.head.append(script);
+                });
+                await excelLibrary;
+            }
             const workbook = new ExcelJS.Workbook();
             const worksheet = workbook.addWorksheet('Financial Report');
 
