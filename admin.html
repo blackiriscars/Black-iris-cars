@@ -34,15 +34,21 @@
     <link rel="preconnect" href="https://iris-admin.blackiris-gps.workers.dev" crossorigin>
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
-    <script defer src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <link rel="modulepreload" href="./dell.mjs?v=roles3">
+    <link rel="modulepreload" href="./admin-tools.js?v=roles4">
+    <link rel="modulepreload" href="./money.mjs?v=1">
+    <script async type="module" src="./admin-start.mjs?v=1"></script>
+    <script defer src="pricing.js?v=fleet3"></script>
+    <link rel="stylesheet" href="./admin-base.css?v=1">
+    <link media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap">
+    <script async src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
 
 
                 <link rel="stylesheet" href="./admin-tools.css?v=4">
       
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
         body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
         
         .nav-item.active {
@@ -177,6 +183,12 @@
                 <p class="text-indigo-200 text-sm mt-1">Admin Control Panel</p>
             </div>
             <p id="sessionCheck" class="p-8 text-center text-slate-600" role="status">Checking your sign-in…</p>
+            <div hidden id="earlyDocuments" class="px-6 pb-6">
+                <div class="grid grid-cols-2 gap-3">
+                    <button type="button" data-fast="facture" class="rounded-lg bg-indigo-50 text-indigo-700 py-3 font-semibold">Facturation</button>
+                    <button type="button" data-fast="contracts" class="rounded-lg bg-indigo-50 text-indigo-700 py-3 font-semibold">Contracts</button>
+                </div>
+            </div>
             <form hidden id="loginForm" class="p-8 space-y-6">
                 <div id="loginError" role="alert" class="hidden bg-red-50 text-red-600 text-sm p-3 rounded-lg flex items-center gap-2">
                     <i class="fas fa-exclamation-circle"></i> <span id="errorMsg">Invalid credentials</span>
@@ -915,30 +927,15 @@
         }
     </script>
 
-    <script src="pricing.js?v=fleet3"></script>
+
     <script type="module">
-        import { getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { connect, collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles3";
+        import { onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {auth, db, standalone, employee, ownerUid, firebaseConfig, persistence, useStaff, initialRecords} from './admin-start.mjs?v=1';
+        import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles3";
 
         import {install,styleReport} from './admin-tools.js?v=roles4'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
-        const firebaseConfig = {
-          apiKey: "AIzaSyDo3yc_pj5vavuWDzOfm5QX1KURnqcF0vs",
-          authDomain: "black-iris-fleet-9c64e.firebaseapp.com",
-          projectId: "black-iris-fleet-9c64e",
-          storageBucket: "black-iris-fleet-9c64e.firebasestorage.app",
-          messagingSenderId: "875590751512",
-          appId: "1:875590751512:web:7377b8c8fe507053f7ba6d",
-          measurementId: "G-4Y7L69L9BS"
-        };
-        
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        let employee=null;
-        const db = connect({get currentUser(){return auth.currentUser},get staff(){return employee?.send}},"https://iris-admin.blackiris-gps.workers.dev");
-        const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
         function updateConnection() {
             document.getElementById('offlineNotice').hidden = !standalone || navigator.onLine;
         }
@@ -968,7 +965,7 @@
             expenses:collection(db,expenseCollection),
             transfers:collection(db,transferCollection)
         };
-        const ownerUid = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
+
         const ledger = createLedger({db,ref:doc(db,'admin_settings',ownerUid,'finance','allTime'),sources,
             api:{doc,runTransaction,getDocsFromServer,onSnapshot,serverTimestamp,getCountFromServer,query,where}});
         const iris=window.iris=install(db,()=>({bookings:allBookings,tasks:allServices,expenses:allExpenses}),
@@ -1042,14 +1039,7 @@
         const slowSession = setTimeout(() => {
             sessionCheck.textContent = 'Still checking your session. Check your connection and reopen the app.';
         }, 15000);
-        if (standalone) {
-            try {
-                await setPersistence(auth, browserLocalPersistence);
-            } catch {
-                // Keep Firebase's default storage if local storage is unavailable.
-                showLoginError('This device may not remember your sign-in. Check website storage settings.');
-            }
-        }
+        if (!await persistence) showLoginError('This device may not remember your sign-in. Check website storage settings.');
         const documentsHost='https://iris-admin.blackiris-gps.workers.dev';
         async function documentAction(user,action) {
             const result=await fetch(documentsHost+action,{
@@ -1094,7 +1084,14 @@
                 openDocument(user,site,tab.document);
             });
         }
+        const earlyDocuments=document.getElementById('earlyDocuments');
+        earlyDocuments.onclick=event=>{
+            const site=event.target.dataset.fast;
+            if(auth.currentUser?.uid===ownerUid && ['facture','contracts'].includes(site))
+                document.querySelector('a[href="./admin.html?open='+site+'"]').click();
+        };
         onAuthStateChanged(auth, async (user) => {
+            earlyDocuments.hidden=true;
             clearTimeout(slowSession);
             sessionCheck.hidden = true;
             if(employee){if(user)location.reload();return}
@@ -1113,7 +1110,10 @@
                 if(site==='facture'||site==='contracts')return openDocument(user,site);
                 if (currentUser?.uid === user.uid) return;
                 try {
-                    await db.refresh();
+                    sessionCheck.textContent='Loading your records…';
+                    sessionCheck.hidden=false;
+                    earlyDocuments.hidden=false;
+                    await initialRecords(user);
                 } catch {
                     loginScreen.classList.remove('hidden');
                     sessionCheck.hidden=false;
@@ -1121,6 +1121,8 @@
                     return;
                 }
                 if(auth.currentUser!==user)return;
+                earlyDocuments.hidden=true;
+                sessionCheck.hidden=true;
                 currentUser = user;
 
                 iris.init(user.uid).catch(e=>alert(e.message))
@@ -1159,7 +1161,7 @@
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
                 const session=await access.staff(email,password);
                 if(auth.currentUser)return;
-                employee=session;
+                useStaff(session);
                 loginForm.reset();
                 try{
                     await db.refresh();
@@ -1423,8 +1425,15 @@
                 grid.appendChild(div);
             });
 
+            enableReorder(grid);
+        }
+        function enableReorder(grid) {
             if (sortable) sortable.destroy();
             if(employee)return;
+            if(!window.Sortable){
+                document.querySelector('script[src*="/Sortable/"]').onload=()=>enableReorder(grid);
+                return;
+            }
             sortable = new Sortable(grid, {
                 animation: 150,
                 handle: '.drag-handle', 
@@ -1642,8 +1651,8 @@
             // A missing status on a legacy task meant "pending". An inequality
             // filter would omit it. In that case use the complete original list.
             async function hasStatus() {
-                const counts=await Promise.all([tasks,query(tasks,orderBy('status'))].map(q=>getCountFromServer(q)));
-                return counts[0].data().count===counts[1].data().count;
+                // The first authenticated load already contains the full task list.
+                return db.read(tasks).docs.every(row=>Object.hasOwn(row.data(),'status'));
             }
             hasStatus().catch(()=>false).then(indexed=>{
                 filteredTasks=indexed;

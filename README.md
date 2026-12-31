@@ -38,3 +38,13 @@ Finance opens with the seven existing totals. Show details, payment filters, oth
 The first All Time view reads the three financial collections once and saves a private summary at `admin_settings/{uid}/finance/allTime`. It contains totals, counts, schema, time zone, revision and a server timestamp. It contains no client data. Subsequent sessions listen to one summary document and verify three counts and two booking timestamps using aggregation queries. Financial writes update their source and summary in the same transaction. A concurrent change prevents an older full calculation from replacing new totals.
 
 Use the current admin version for all edits. Count and timestamp checks detect many legacy changes but cannot detect every out-of-band change such as an expense amount edited directly in PostgreSQL. If restoring or editing data outside the app, invalidate the derived summary by clearing its schema field. The next connected Finance view will rebuild it. A device in another time zone can use the detailed calculation for local rental-day accuracy.
+
+### Admin styles
+
+Admin ships compiled utilities so phones can open it without running the Tailwind compiler. After adding utility classes, run this from the repository root and bump the CSS version in admin.html. Keep the license header.
+
+```sh
+printf '@tailwind base; @tailwind components; @tailwind utilities;' | npx --yes tailwindcss@3.4.17 -i - --content './admin.html,./admin-tools.js,./access.mjs,./phone.mjs' --minify
+```
+
+Replace the generated CSS after the license header in admin-base.css with the output.
