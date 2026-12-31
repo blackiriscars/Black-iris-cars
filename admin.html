@@ -67,6 +67,7 @@
             min-height: 3rem; 
         }
     </style>
+    <link rel="stylesheet" href="./access.css?v=1">
 </head>
 <body class="bg-gray-50 text-gray-800 font-sans h-[100dvh] w-full overflow-hidden flex flex-col md:flex-row">
 
@@ -177,6 +178,7 @@
             </div>
             <p id="sessionCheck" class="p-8 text-center text-slate-600" role="status">Checking your sign-in…</p>
             <form hidden id="loginForm" class="p-8 space-y-6">
+                <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer"><input type="checkbox" id="staffLogin" class="w-4 h-4"> Employee sign-in</label>
                 <div id="loginError" role="alert" class="hidden bg-red-50 text-red-600 text-sm p-3 rounded-lg flex items-center gap-2">
                     <i class="fas fa-exclamation-circle"></i> <span id="errorMsg">Invalid credentials</span>
                 </div>
@@ -255,6 +257,8 @@
                 <li><a class="nav-item" href="./admin.html?open=facture" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-invoice"></i> Facturation</a></li>
                 <li><a class="nav-item" href="./admin.html?open=contracts" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-signature"></i> Contracts</a></li>
                 <li><a class="nav-item" href="./index.html"><i class="fas fa-globe"></i> Website</a></li>
+                <li><button type="button" class="nav-item" id="nav-team" onclick="switchTab('team')"><i class="fas fa-users"></i><span>Team</span></button></li>
+                <li><button type="button" class="nav-item" id="nav-blacklist" onclick="switchTab('blacklist')"><i class="fas fa-user-slash"></i><span>Black Liste</span></button></li>
             </ul>
         </nav>
         <div class="p-4 pb-8 md:pb-4 border-t border-indigo-800 bg-indigo-950 shrink-0">
@@ -275,6 +279,8 @@
 
 <div id="view-tools" class="page-view irisFields hidden"></div>
 <dialog id="irisDialog"></dialog>
+            <section id="view-team" class="page-view hidden biAccess"></section>
+            <section id="view-blacklist" class="page-view hidden biAccess"></section>
             <div id="view-dashboard" class="page-view">
                 <div class="irisFields" id="irisOps">Loading bookings…</div>
             </div>
@@ -832,7 +838,7 @@
             document.getElementById('dock-'+tabName)?.classList.add('active');
             
             const titles = {
-                'dashboard': 'Today',
+                'dashboard': 'Today', 'team':'Team', 'blacklist':'Black Liste',
                 'fleet': 'Fleet Inventory',
                 'add-car': 'Add New Vehicle',
                 'bookings': 'Bookings',
@@ -972,6 +978,15 @@
         const ready = new Set();
         window.loadSectionData = section => {
             if (!currentUser) return;
+            if(section==='team'||section==='blacklist'){
+                const root=document.getElementById('view-'+section);
+                root.textContent='Loading…';
+                import('./access.mjs?v=1').then(m=>m.owner(root,section,async()=> {
+                    if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
+                    return auth.currentUser.getIdToken();
+                })).catch(()=>root.textContent='Refresh Admin and try again.');
+                return;
+            }
             function once(key, start) {
                 if (started.has(key)) return;
                 started.add(key);
@@ -1129,8 +1144,23 @@
             }
         }
 
+        const staffLogin=document.getElementById('staffLogin');
+        staffLogin.onchange=()=>{
+            googleLogin.hidden=staffLogin.checked;
+            loginError.classList.add('hidden');
+            document.getElementById('password').value='';
+        };
         loginForm.addEventListener('submit', event => {
             event.preventDefault();
+            if(staffLogin.checked){
+                const button=loginForm.querySelector('[type="submit"]');
+                button.disabled=true;
+                loginError.classList.add('hidden');
+                import('./access.mjs?v=1').then(m=>m.staff(document.getElementById('email').value.trim(),document.getElementById('password').value))
+                .then(()=>loginForm.reset()).catch(e=>showLoginError(e.message))
+                .finally(()=>button.disabled=false);
+                return;
+            }
             login(loginForm.querySelector('[type="submit"]'), () => signInWithEmailAndPassword(
                 auth, document.getElementById('email').value.trim(), document.getElementById('password').value
             ));

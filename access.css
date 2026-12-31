@@ -1,0 +1,52 @@
+.biAccess{color:var(--navy);font-size:15px;line-height:1.45;text-align:left}
+.biAccess .biBar,.biAccess article,.biAccess .biActions,.biAccess .biFoot,.biStaff header,.biStaff nav{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.biAccess .biBar,.biAccess article{justify-content:space-between}
+.biAccess .biBar{margin:0 0 22px}
+.biAccess h2{font-size:24px;font-weight:750;letter-spacing:-.035em}
+.biAccess h3{font-weight:700;font-size:17px;margin:24px 0 4px}
+.biAccess p,.biAccess small{font-size:14px;color:var(--slate);overflow-wrap:anywhere}
+.biAccess small{font-size:12px;display:block}
+.biAccess [role=alert]:not(:empty){background:#fff0e7;padding:12px;color:#933a1a;border-radius:10px;margin:12px 0}
+.biAccess button.biBtn{font-size:14px;line-height:1.2;font-weight:650;border:1px solid var(--stroke);min-height:42px;border-radius:11px;padding:10px 15px;background:white;color:var(--navy)}
+.biAccess button.biBtn.primary{background:var(--teal);border-color:var(--teal);color:white}
+.biAccess button.biBtn.danger{color:#a23129}
+.biAccess .biBtn:hover{box-shadow:0 0 0 2px #0c7b6c30}
+.biAccess .biBtn:disabled{opacity:.5}
+.biList,.biRules{border-radius:16px;background:white;box-shadow:var(--card);border:1px solid var(--stroke)}
+.biList:empty{display:none}
+.biAccess article{padding:18px;overflow-wrap:anywhere}
+.biAccess article+article,.biPermission+.biPermission{border-top:1px solid var(--stroke)}
+.biAccess article>div{min-width:0}
+.biPill{font-size:12px;font-weight:700;border-radius:24px;padding:5px 12px;color:var(--teal);background:var(--mint)}
+.biPill.off{background:#eee;color:var(--slate)}
+.biAccess input:not([type=checkbox]),.biAccess select{display:block;width:100%;min-width:0;border:1px solid #c9d6df;border-radius:11px;min-height:46px;padding:10px 13px;background:white;color:var(--navy);font-size:16px;font-weight:450}
+.biAccess input:focus,.biAccess select:focus{outline:2px solid #138376;outline-offset:1px}
+.biCount{margin:14px 0;font-weight:600}
+.biDialog{width:min(94vw,680px);max-height:90dvh;overflow:auto;margin:auto;border-radius:20px;padding:22px;border:0}
+.biDialog::backdrop{background:#11263e99}
+.biForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}
+.biAccess label{display:block;min-width:0;font-size:14px;font-weight:600}
+.biAccess label>input:not([type=checkbox]),.biAccess label>select{margin-top:5px}
+.biAccess label.biCheck,.biAccess .biPermission label{display:flex;align-items:center;gap:6px;min-height:38px}
+.biAccess input[type=checkbox]{width:18px;height:18px;accent-color:var(--teal)}
+.biPermission{display:grid;grid-template-columns:minmax(155px,1fr) repeat(4,82px);align-items:center;padding:7px 12px;font-size:14px}
+.biRules{margin-top:13px}
+.biAccess .biFoot{position:sticky;bottom:-22px;justify-content:flex-end;background:white;border-top:1px solid var(--stroke);margin-top:16px;padding:12px 0}
+.biStaff{position:fixed;inset:0;z-index:1500;overflow:auto;background:var(--bg);padding-bottom:max(48px,env(safe-area-inset-bottom))}
+.biStaff header{background:var(--navy);padding:calc(14px + var(--head)) max(16px,calc((100vw - 1080px)/2)) 14px;color:white}
+.biStaff header span{margin-left:auto}
+.biStaff .biInner{width:min(1080px,92vw);margin:auto}
+.biStaff nav{margin:22px 0 30px}
+.biAccess .biDetails{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;flex:1 1 100%;font-size:14px}
+@media(max-width:660px){
+ .biAccess .biBar{gap:14px}
+ .biDialog{padding:15px}
+ .biPermission{grid-template-columns:repeat(4,1fr);padding:10px}
+ .biPermission b{grid-column:1/-1}
+ .biAccess .biPermission label{font-size:12px;gap:4px}
+ .biAccess .biActions{gap:6px}
+ .biAccess button.biBtn{padding:9px 11px}
+ .biStaff header{font-size:14px}
+ .biAccess .biFoot{bottom:-15px}
+}
+.biAccess,.biAccess *{box-sizing:border-box}
