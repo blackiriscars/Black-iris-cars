@@ -11,9 +11,9 @@ function bytes(s) {
 }
 function parse(s){return JSON.parse(new TextDecoder().decode(bytes(s)))}
 function importKey(jwk){return crypto.subtle.importKey('jwk',jwk,algorithm,false,['verify'])}
-async function signingKeys(kv,refresh=false,github=false){
-  const key=github?'github-keys':'firebase-keys';
-  const url=github?'https://token.actions.githubusercontent.com/.well-known/jwks':keyUrl;
+async function signingKeys(kv,refresh=false){
+  const key='firebase-keys';
+  const url=keyUrl;
   const now=Date.now();
   const cache=await kv.get(key,'json');
   if(cache?.expires>now+(refresh?300000:0))return cache.keys;
@@ -28,7 +28,7 @@ async function signingKeys(kv,refresh=false,github=false){
   if(ttl>=60)await kv.put(key,JSON.stringify({keys,expires:now+ttl*1000}),{expirationTtl:ttl});
   return keys;
 }
-async function authorized(request,kv,github=false){
+async function authorized(request,kv){
   const match=/^Bearer ([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(request.headers.get('Authorization')||'');
   if(!match)return false;
   const [,head,body,sig]=match;
@@ -36,14 +36,8 @@ async function authorized(request,kv,github=false){
   try {h=parse(head);p=parse(body);signature=bytes(sig)}catch{return false}
   const now=Date.now()/1000;
   if(h?.alg!=='RS256'||!h.kid||!Number.isFinite(p?.exp)||!Number.isFinite(p.iat)||p.exp<=now||p.iat>now+60)return false;
-  if(github){
-    const repo='blackiriscars/Black-iris-cars';
-    if(p.iss!=='https://token.actions.githubusercontent.com'||p.aud!=='https://iris-phone-reminders.gamihanas0.workers.dev/reconcile'||
-       p.repository_id!=='1086076998'||p.repository!==repo||p.ref!=='refs/heads/main'||
-       p.workflow_ref!==repo+'/.github/workflows/fleet-reminders.yml@refs/heads/main'||
-       !['schedule','push','workflow_dispatch'].includes(p.event_name)||p.iat<now-300||p.nbf>now+60)return false;
-  }else if(p.aud!==project||p.iss!=='https://securetoken.google.com/'+project||p.sub!==owner)return false;
-  const keys=await signingKeys(kv,false,github);
+  if(p.aud!==project||p.iss!=='https://securetoken.google.com/'+project||p.sub!==owner)return false;
+  const keys=await signingKeys(kv);
   const jwk=keys.find(k=>k.kid===h.kid && k.alg==='RS256' && k.use==='sig');
   if(!jwk)return false;
   return crypto.subtle.verify(algorithm,await importKey(jwk),signature,new TextEncoder().encode(head+'.'+body));
@@ -85,20 +79,6 @@ export function plan(now,events) {
 function validEvents(events){
   return Array.isArray(events) && events.length<=5000 &&
     events.every(e=>Array.isArray(e)&&e.length===4&&e.every((v,i)=>typeof v==='string'&&v.length<=(i===3?300:90)));
-}
-
-// The backup job can refresh events only. It cannot enable alerts, change the
-// destination, send a test, or read the owner's schedule.
-async function reconcile(req,kv){
-  if(req.method!=='POST'||!await authorized(req,kv,true))return new Response(null,{status:403});
-  const {events,started}=await req.json();
-  if(!validEvents(events)||!Number.isFinite(started)||started>Date.now()+30000||started<Date.now()-300000)
-    return new Response(null,{status:400});
-  const state=await kv.get('schedule','json');
-  if(!state?.enabled||state.updated>=started)return Response.json({ok:true,skipped:true});
-  // Store separately so a concurrent browser write always takes precedence.
-  await kv.put('backup',JSON.stringify({events,started}));
-  return Response.json({ok:true});
 }
 
 // One confirmed Home Screen subscription per owner, separate from schedule updates.
@@ -145,15 +125,10 @@ async function appAction(action,subscription,kv,secret,reply){
   return reply({},400);
 }
 
-export function scheduleEvents(state,backup){
-  return backup?.started>state.updated?backup.events:state.events;
-}
-
 export async function check(kv,now,secret) {
   const state=await kv.get('schedule','json');
   if(!state?.enabled) return;
-  const backup=await kv.get('backup','json');
-  const pending=plan(now,scheduleEvents(state,backup));
+  const pending=plan(now,state.events);
   if(!pending.length) return;
   const receipts=await kv.get('receipts','json')||{};
   for(const k of Object.keys(receipts)) if(receipts[k]<+now-3*86400000) delete receipts[k];
@@ -204,7 +179,7 @@ export default {
     })]);
   },
   async fetch(req,{ALERTS:kv,IRIS_VAPID}) {
-    if(new URL(req.url).pathname==='/reconcile')return reconcile(req,kv);
+    if(new URL(req.url).pathname!=='/')return new Response(null,{status:404});
     const origin=req.headers.get('Origin');
     if(!origins.has(origin)) return new Response(null,{status:403});
     const headers={'Vary':'Origin','Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type',

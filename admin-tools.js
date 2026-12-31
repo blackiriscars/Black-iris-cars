@@ -1891,7 +1891,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
         "</div>";
     },
     async prepare(data, editId) {
-      if (!synced()) throw Error("Wait for Firestore before saving.");
+      if (!synced()) throw Error("Wait for the Dell to finish syncing before saving.");
       if (data.end <= data.start) throw Error("Return must follow pickup.");
       const id = val("irisCar"),
         old = source().find((b) => b.id === editId);

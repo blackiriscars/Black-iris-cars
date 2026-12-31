@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {plan,check,scheduleEvents} from './phone-worker.mjs';
+import {plan,check} from './phone-worker.mjs';
 import {eventsFor} from './phone.mjs';
 Date.now=()=>Date.parse('2026-06-01T00:00Z');
 const events=eventsFor([{id:'A',carName:'Clio 5 12345',clientName:'Sam',location:'Rabat',vehicle:'v1',privateBox:'hidden',start:'2026-06-02T09:45',end:'2026-06-02T11:00'},
@@ -68,34 +68,9 @@ for(const origin of ['https://www.blackiriscars.com','https://blackiriscars.com'
 assert.equal(lookups,1);
 console.log('Phone access tests passed');
 
-// A GitHub repair may update an existing schedule only, with a dedicated identity.
-const repo='blackiriscars/Black-iris-cars';
-const endpoint='https://iris-phone-reminders.gamihanas0.workers.dev/reconcile';
-const identity={iat:now,exp:now+180,iss:'https://token.actions.githubusercontent.com',
-  aud:endpoint,repository_id:'1086076998',repository:repo,ref:'refs/heads/main',
-  workflow_ref:repo+'/.github/workflows/fleet-reminders.yml@refs/heads/main',event_name:'schedule'};
-global.fetch=async url=>{
-  assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');
-  return Response.json({keys:[jwk]});
-};
-async function repair(changes={},started=Date.now()){
-  const jwt=await issue({...identity,...changes});
-  return worker.fetch(new Request(endpoint,{method:'POST',headers:{Authorization:'Bearer '+jwt},
-    body:JSON.stringify({started,events,enabled:true})}),{ALERTS:kv});
-}
-assert.equal((await repair({ref:'refs/heads/not-main'})).status,403);
-assert.equal((await repair({workflow_ref:'other'})).status,403);
-assert.equal((await repair({aud:'other'})).status,403);
-assert.equal((await (await repair()).json()).skipped,true);
-store.schedule={enabled:true,updated:Date.now()-5000,events:[]};
-assert.equal((await (await repair({},Date.now()-10000)).json()).skipped,true);
-assert.equal(store.backup,undefined);
-assert.equal((await repair()).status,200);
-assert.deepEqual(store.backup.events,events);
-assert.deepEqual(scheduleEvents(store.schedule,store.backup),events);
-store.schedule.updated=Date.now()+100;
-assert.deepEqual(scheduleEvents(store.schedule,store.backup),[]);
-console.log('Schedule repair tests passed');
+assert.equal((await worker.fetch(new Request('https://example.test/reconcile',{method:'POST'}),{ALERTS:kv})).status,404);
+store.schedule={enabled:true,updated:Date.now(),events};
+store.backup={started:Date.now()+10000,events:[]};
 
 // Exercise direct delivery with disposable keys, without contacting a real device.
 const ec={name:'ECDSA',namedCurve:'P-256'};
