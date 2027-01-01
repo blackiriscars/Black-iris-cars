@@ -1,10 +1,10 @@
 // Public shell and its static dependencies only. Records live in IndexedDB.
-const viewer='/admin.html',cacheName='iris-shell-5';
+const viewer='/admin.html',cacheName='iris-shell-6';
 const files=[
  '/comparison.mjs?v=2',
  '/pricing.js?v=fleet3','/admin-base.css?v=1','/admin-tools.css?v=6','/access.css?v=3',
- '/offline-admin.mjs?v=3','/admin-tools.js?v=staff13','/money.mjs?v=1','/dell.mjs?v=roles6',
- '/task-completion.mjs?v=4','/access.mjs?v=12','/languages.mjs?v=10',
+ '/offline-admin.mjs?v=4','/admin-tools.js?v=staff13','/money.mjs?v=1','/dell.mjs?v=roles6',
+ '/task-completion.mjs?v=4','/access.mjs?v=13','/languages.mjs?v=11',
  '/staff-login.mjs?v=4','/offline-store.mjs?v=3'
 ];
 const styles=[

@@ -1,4 +1,4 @@
-import {languages} from './languages.mjs?v=10';
+import {languages} from './languages.mjs?v=11';
 import {remember,forget,resume} from './staff-login.mjs?v=4';
 import {clearCopy} from './offline-store.mjs?v=3';
 const endpoint='https://iris-admin.blackiris-gps.workers.dev';

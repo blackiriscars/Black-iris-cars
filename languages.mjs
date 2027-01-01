@@ -232,7 +232,11 @@ export function languages(id){
  select.className='w-full mb-3 p-2 rounded-lg text-gray-900 bg-white';
  select.innerHTML='<option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option>';
  document.getElementById('linkGoogle').before(select);
- try{select.value=localStorage.getItem(key)||'en'}catch{}
+ select.value='fr';
+ try{
+  const saved=localStorage.getItem(key);
+  if(['fr','en','ar'].includes(saved))select.value=saved;
+ }catch{}
  const originals=new WeakMap();
  function update(node,attr){
   const text=attr?node.getAttribute(attr):node.data;

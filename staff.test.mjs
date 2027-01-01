@@ -49,7 +49,23 @@ test('Language switches preserve option values and restore English',()=>{
  option.childNodes=[label];
  globalThis.document={createElement:()=>select,getElementById:()=>({before(){}}),documentElement:{},querySelectorAll:()=>[],body:option};
  globalThis.MutationObserver=class {observe(){}};
- languages('user');
+ const storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ try{
+  const saved=new Map();
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)}});
+  languages('user');
+  assert.equal(select.value,'fr');
+  assert.equal(label.data,'Chaque semaine');
+  select.value='en';select.onchange();
+  languages('user');
+  assert.equal(select.value,'en');
+  label.data='Weekly';
+  languages('another');
+  assert.equal(select.value,'fr');
+ }finally{
+  if(storage)Object.defineProperty(globalThis,'localStorage',storage);
+  else delete globalThis.localStorage;
+ }
  for(const [lang,text] of [['fr','Chaque semaine'],['ar','أسبوعيًا'],['en','Weekly']]){
   select.value=lang;select.onchange();assert.equal(label.data,text);assert.equal(option.value,'Weekly');
  }

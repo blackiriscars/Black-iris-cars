@@ -17,7 +17,7 @@ async function connected(){
   return response.ok&&Number.isSafeInteger((await response.json()).revision);
  }
  if(!account?.startsWith('staff-')||auth.currentUser)return false;
- const {restoreStaff}=await import('./access.mjs?v=12');
+ const {restoreStaff}=await import('./access.mjs?v=13');
  const session=await restoreStaff();
  return !!session&&account==='staff-'+session.id;
 }
