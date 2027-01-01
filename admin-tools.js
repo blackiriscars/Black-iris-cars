@@ -1,4 +1,4 @@
-import {moneyMetrics, usage, serviceDates, firstPlates, wwNumbers, normalizeWW, saveProfile} from "./comparison.mjs?v=1";
+import {moneyMetrics, usage, serviceDates, firstPlates, wwNumbers, normalizeWW, saveProfile, wwVehicle} from "./comparison.mjs?v=2";
 import {
   doc,
   collection,
@@ -136,8 +136,11 @@ async function unseal(text) {
 }
 const legacyModel = (id) =>
   additions.get(id)?.label || models[originalIds.indexOf(id)] || "";
-const plate = (id) =>
-  additions.get(id)?.plate || plates[originalIds.indexOf(id)] || "";
+const permanentPlate = id => {
+  const raw = additions.get(id)?.plate || plates[originalIds.indexOf(id)] || "";
+  return /^\d{6}$/.test(raw) ? "" : raw;
+};
+const plate = id => permanentPlate(id) || (additions.has(id) ? temporary.get(id) : "") || "";
 const carLabel = (id) =>
   additions.get(id)?.label || shortNames[originalIds.indexOf(id)] || "";
 const name = (id) => [carLabel(id), plate(id)].filter(Boolean).join(" ");
@@ -248,11 +251,11 @@ function vehicleParts(b) {
 }
 const bookingName = (b) =>
   vehicleParts(b).filter(Boolean).join(" ") || "Unassigned";
-function identify(b) {
+function identify(b, allowBare = true) {
   const text = String(b.carName || "")
     .trim()
     .toLowerCase();
-  const ww = wwNumbers(text);
+  const ww = wwNumbers(text, allowBare);
   if (ww.length) {
     // Keep an explicit assignment. Do not guess from a model, colour or
     // fragment of an unlinked temporary number.
@@ -281,7 +284,7 @@ function identify(b) {
       : legacyId(text);
 }
 const linked = (record, text) =>
-  identify({ vehicle: record.vehicle, carName: record.carName || text });
+  identify({ vehicle: record.vehicle, carName: record.carName || text }, Boolean(record.carName));
 function matchesBooking(b, query) {
   const id = identify(b);
   const words = [
@@ -1227,19 +1230,23 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
   }
 
   const canEditProfile = () => !window.irisAllowed && !window.irisOffline;
-  const profile = id => ({date:starts.get(id) || "", ww:temporary.get(id) || ""});
+  const profile = id => ({date:starts.get(id) || "", ww:temporary.get(id) || "", permanent:permanentPlate(id)});
+  const permanentField = (value = "") =>
+    '<label><span>Permanent plate</span> <small>(optional)</small>' +
+    '<input name="plate" placeholder="12345-T-1" maxlength="24" autocapitalize="characters" autocomplete="off" value="' + esc(value) + '"></label>';
   const wwField = (value = "", list = "") =>
-    '<label><span>First plate (WW)</span> <small>(optional)</small>' +
-    '<input name="ww" placeholder="999999WW" maxlength="18" autocapitalize="characters" autocomplete="off" ' +
+    '<label><span>Temporary plate (WW)</span> <small>(optional)</small>' +
+    '<input name="ww" placeholder="999999 or 999999WW" maxlength="18" autocapitalize="characters" autocomplete="off" ' +
     (list ? 'list="' + list + '" ' : '') + 'value="' + esc(value) + '"></label>';
   const startField = (value = "") =>
     '<label><span>In service since</span> <small>(optional)</small>' +
     '<input type="date" name="inServiceSince" min="1900-01-01" max="9999-12-31" value="' + esc(value) + '"></label>';
   function profileSummary(id) {
-    const {date,ww} = profile(id);
+    const {date,permanent,ww} = profile(id);
+    const showWW = permanent && ww;
     const text = (date
       ? '<span>In service since</span> <bdi>' + date.split("-").reverse().join("/") + '</bdi>'
-      : '') + (date && ww ? ' · ' : '') + (ww ? '<bdi>' + esc(ww) + '</bdi>' : '');
+      : '') + (date && showWW ? ' · ' : '') + (showWW ? '<bdi>' + esc(ww) + '</bdi>' : '');
     return text ? '<small class="fleetSince">' + text + '</small>' : "";
   }
   function profileControl(id) {
@@ -1252,8 +1259,10 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
   function editProfile(id) {
     if (!canEditProfile() || !activeCars().includes(id) || vehicleIssue) return;
     const previous = profile(id);
+    const pendingPlate = additions.has(id) && !previous.permanent;
     window.loadSectionData("bookingHistory");
-    detail(name(id), '<form id="vehicleProfile">' + startField(previous.date) +
+    detail(name(id), '<form id="vehicleProfile">' +
+      (pendingPlate ? permanentField() : "") + startField(previous.date) +
       '<p class="quiet">Only affects rental days, occupancy and unused days in Compare. Leave blank to use the full period.</p>' +
       wwField(previous.ww,"unlinkedWW") + '<datalist id="unlinkedWW"></datalist>' +
       '<p class="quiet">Links old bookings to this car without changing the original records.</p>' +
@@ -1299,12 +1308,27 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       event.preventDefault();
       if (save.disabled || !canEditProfile()) return;
       const date = input.value;
-      const number = ww.value;
       save.disabled = true;
       try {
+        const number = normalizeWW(ww.value);
+        const permanent = pendingPlate ? normalizePlate(form.elements.plate.value) : previous.permanent;
+        if (pendingPlate) {
+          if (!number) throw Error("Keep the WW number to link this car’s earlier bookings.");
+          if (permanent && (!validPlate(permanent) || /^\d{6}$/.test(permanent)))
+            throw Error("Check the permanent plate, for example 12345-T-1.");
+        }
         await runTransaction(db, async tx => {
           if (vehicleIssue || !activeCars().includes(id))
             throw Error("Vehicle changed. Reopen My vehicles.");
+          if (pendingPlate) {
+            const ref = doc(vehicles,id);
+            const saved = (await tx.get(ref)).data();
+            if (!saved || saved.removed || saved.plate !== additions.get(id)?.plate || permanentPlate(id))
+              throw Error("Vehicle changed. Reopen My vehicles.");
+            if (permanent && findPermanent(permanent,id))
+              throw Error("This plate is already in My vehicles.");
+            if (saved.plate !== permanent) tx.update(ref,{plate:permanent});
+          }
           saveProfile(tx,vehicles,id,previous,date,number);
         });
         if (form.isConnected) $("irisDialog").close();
@@ -1319,8 +1343,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     return (
       '<form id="newVehicle" class="irisPanel"><h3>Add a car</h3>' +
       '<label>Car name<input required maxlength="45" placeholder="e.g. clio" autocapitalize="off" name="label"></label>' +
-      '<label>Plate number<input required maxlength="24" placeholder="12345-T-1" autocapitalize="characters" name="plate"></label>' +
-      (canEditProfile() ? startField() + wwField() : "") +
+      '<p class="quiet">Enter a WW number, a permanent plate, or both.</p>' +
+      wwField() + permanentField() + (canEditProfile() ? startField() : "") +
       '<button class="irisBtn primary" type="submit">＋ Add car</button><p role="status" id="vehicleStatus"></p></form>' +
       '<section class="irisPanel carList"><h3>Your cars</h3><div id="garageList"></div></section>'
     );
@@ -1408,7 +1432,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
         !data ||
         data.removed ||
         data.label !== carLabel(id) ||
-        data.plate !== plate(id)
+        data.plate !== additions.get(id)?.plate
       )
         throw Error("This car changed. Refresh and try again.");
       // A mistaken, unused addition can be deleted outright. Keep only the
@@ -1435,7 +1459,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
         const saved = existing.data();
         if (!saved.removed)
           throw Error("This plate is already in My vehicles.");
-        if (saved.plate !== record.plate)
+        if (saved.plate !== record.plate && !(record.plate === "" && /^\d{6}$/.test(saved.plate)))
           throw Error(
             "This plate number already belongs to a different car in your history.",
           );
@@ -1453,23 +1477,29 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     if (btn.disabled) return;
     const data = new FormData(form),
       since = data.get("inServiceSince") || "",
-      ww = (data.get("ww") || "").trim(),
-      label = data.get("label").trim(),
-      p = normalizePlate(data.get("plate"));
+      label = data.get("label").trim();
     btn.disabled = true;
     try {
       if (!loaded.has("vehicles") || vehicleIssue)
         throw Error(vehicleIssue || "Wait for your cars to finish loading.");
-      if (!label || !validPlate(p))
-        throw Error(
-          "Enter a car name and a valid plate, for example 12345-T-1.",
-        );
-      const id = customId(p);
-      const previous = cars.find(
-        (car) => plate(car) && customId(plate(car)) === id,
-      );
+      let ww = normalizeWW(data.get("ww"));
+      let p = normalizePlate(data.get("plate"));
+      if (/^\d{6}(?:-?W-?W\.?)?$/.test(p)) {
+        const number = normalizeWW(p);
+        if (ww && ww !== number) throw Error("Enter only one WW number.");
+        ww = number;
+        p = "";
+      }
+      if (!label) throw Error("Enter the car name.");
+      if (!ww && !p) throw Error("Enter a WW number or a permanent plate.");
+      if (p && !validPlate(p)) throw Error("Check the permanent plate, for example 12345-T-1.");
+      const previous = p ? findPermanent(p) : cars.find(car => temporary.get(car) === ww);
       if (previous && !removed.has(previous))
-        throw Error("This plate is already in My vehicles.");
+        throw Error("This car is already in My vehicles. Use the pencil to edit it.");
+      if (!p && previous && permanentPlate(previous))
+        throw Error("Use the permanent plate to restore this car.");
+      // A WW car keeps its ID for life, including after registration.
+      const id = previous || (p ? customId(p) : "car-ww-" + crypto.randomUUID());
       if (previous && originalIds.includes(previous)) {
         if (plate(previous) !== p)
           throw Error("Use the original plate for this car.");
@@ -1485,7 +1515,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       status.textContent =
         (previous && originalIds.includes(previous)
           ? name(previous)
-          : label + " " + p) + " added.";
+          : label + " " + (p || ww)) + " added.";
       status.className = "paid";
     } catch (error) {
       status.textContent = error.message;
@@ -1497,6 +1527,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
   const validPlate = (p) =>
     /^[0-9]{1,6}(?:-[A-Z\u0621-\u064A]{1,3}-[0-9]{1,3})?$/.test(p);
   const customId = (p) => "car-" + serial(p);
+  const findPermanent = (p,except) => cars.find(car =>
+    car !== except && permanentPlate(car) && serial(permanentPlate(car)) === serial(p));
 
   const pack = (x) =>
     JSON.stringify(x, function (k, v) {
@@ -1575,6 +1607,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       async (snap) => {
         const current = ++revision;
         const dates = serviceDates(snap.docs);
+        const aliases = firstPlates(snap.docs);
         const extra = new Map(),
           excluded = new Set();
         for (const entry of snap.docs) {
@@ -1592,8 +1625,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
           else if (
             typeof label === "string" &&
             typeof p === "string" &&
-            validPlate(p) &&
-            entry.id === customId(p)
+            ((validPlate(p) && (entry.id === customId(p) || wwVehicle(entry.id) || /^car-\d{6}$/.test(entry.id))) ||
+             (!p && aliases.has(entry.id) && (wwVehicle(entry.id) || /^car-\d{6}$/.test(entry.id))))
           ) {
             extra.set(entry.id, { label, plate: p });
             if (isRemoved) excluded.add(entry.id);
@@ -1602,7 +1635,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
         if (session !== generation || revision !== current) return;
         for (const p of plates) extra.delete(customId(p));
         starts = dates;
-        temporary = firstPlates(snap.docs);
+        temporary = aliases;
         additions = extra;
         removed = excluded;
         vehicleIssue = "";

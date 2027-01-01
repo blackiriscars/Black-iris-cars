@@ -1,9 +1,9 @@
 // Public shell and its static dependencies only. Records live in IndexedDB.
-const viewer='/admin.html',cacheName='iris-shell-4';
+const viewer='/admin.html',cacheName='iris-shell-5';
 const files=[
- '/comparison.mjs?v=1',
+ '/comparison.mjs?v=2',
  '/pricing.js?v=fleet3','/admin-base.css?v=1','/admin-tools.css?v=6','/access.css?v=3',
- '/offline-admin.mjs?v=3','/admin-tools.js?v=staff12','/money.mjs?v=1','/dell.mjs?v=roles6',
+ '/offline-admin.mjs?v=3','/admin-tools.js?v=staff13','/money.mjs?v=1','/dell.mjs?v=roles6',
  '/task-completion.mjs?v=4','/access.mjs?v=12','/languages.mjs?v=10',
  '/staff-login.mjs?v=4','/offline-store.mjs?v=3'
 ];
@@ -79,7 +79,7 @@ self.addEventListener('fetch',event=>{
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const page=await fetch(viewer,{cache:'no-store'});
   if(!page.ok)throw Error('Offline viewer unavailable');
-  if(!(await page.clone().text()).includes('admin-tools.js?v=staff12'))throw Error('Admin update pending');
+  if(!(await page.clone().text()).includes('admin-tools.js?v=staff13'))throw Error('Admin update pending');
   const cache=await caches.open(cacheName);
   await Promise.all(files.map(async path=>{
     const res=await fetch(path,{cache:'no-store'});
@@ -93,7 +93,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
 self.addEventListener('activate', event => event.waitUntil((async()=>{
   await self.clients.claim();
   await caches.delete('iris-view-1');
-  await caches.delete('iris-shell-3');
+  await caches.delete('iris-shell-4');
 })()));
 
 self.addEventListener('push', event => {

@@ -1,6 +1,8 @@
 import {doc} from "./dell.mjs?v=roles6";
 const DAY = 86400000;
 export const moneyMetrics = ["Cash received", "Revenue", "Balance due"];
+export const wwVehicle = id => /^car-ww-[a-f0-9-]{36}$/.test(id);
+const vehicleId = id => /^(iris\d+|car-\d+)$/.test(id) || wwVehicle(id);
 
 function validDate(value) {
   return /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
@@ -13,31 +15,44 @@ function validDate(value) {
 export function serviceDates(docs) {
   const result = new Map();
   for (const {id} of docs) {
-    const match = /^since-(\d{4}-\d\d-\d\d)-(iris\d+|car-\d+)$/.exec(id);
-    if (match && validDate(match[1])) result.set(match[2], match[1]);
+    const match = /^since-(\d{4}-\d\d-\d\d)-(.+)$/.exec(id);
+    if (match && vehicleId(match[2]) && validDate(match[1])) result.set(match[2], match[1]);
   }
   return result;
 }
 
 // Match the full temporary number, never a five-digit permanent plate inside it.
-export function wwNumbers(text) {
-  return [...new Set(Array.from(String(text || "").matchAll(
-    /(?:^|[^\d])(\d{6})[\s_.–—-]*w[\s_.–—-]*w(?![\p{L}\p{N}])/giu
-  ), m => m[1]+"WW"))];
+export function wwNumbers(text, allowBare = true) {
+  const value = String(text || "");
+  const matches = new Set();
+  for (const match of value.matchAll(/(?<!\d)\d{6}(?!\d)/g)) {
+    const suffix = value.slice(match.index+6);
+    const explicit = /^[\s_.–—-]*w[\s_.–—-]*w(?![\p{L}\p{N}])/iu.test(suffix);
+    if (!explicit) {
+      if (!allowBare || /^[\p{L}\p{N}]/u.test(suffix)) continue;
+      // A permanent plate such as 123456-T-1 has its own registration.
+      if (/^[\s_–—-]+[a-z\u0621-\u064a]{1,3}[\s_–—-]*\d/i.test(suffix)) continue;
+    }
+    matches.add(match[0]+"WW");
+  }
+  return [...matches];
 }
 
 export function normalizeWW(input) {
   const value = String(input || "").trim();
   if (!value) return "";
-  if (!/^\d{6}[\s_.–—-]*w[\s_.–—-]*w\.?$/i.test(value))
-    throw Error("Enter six digits followed by WW, for example 999999WW.");
+  if (!/^\d{6}(?:[\s_.–—-]*w[\s_.–—-]*w\.?)?$/i.test(value))
+    throw Error("Enter six digits, for example 999999 or 999999WW.");
   return value.slice(0,6)+"WW";
 }
 
 export function firstPlates(docs) {
   const result = new Map();
   for (const entry of docs) {
-    if (!/^ww-(iris\d+|car-\d+)$/.test(entry.id)) continue;
+    // Older cars could have a bare six-digit WW in the main plate field.
+    if (/^car-\d{6}$/.test(entry.id) && /^\d{6}$/.test(entry.data().plate) && !result.has(entry.id))
+      result.set(entry.id,entry.data().plate+"WW");
+    if (!entry.id.startsWith("ww-") || !vehicleId(entry.id.slice(3))) continue;
     const number = entry.data().plate;
     if (/^\d{6}WW$/.test(number)) result.set(entry.id.slice(3),number);
   }
@@ -45,7 +60,7 @@ export function firstPlates(docs) {
 }
 
 export function saveProfile(tx, vehicles, id, previous, date, ww) {
-  if (!/^(iris\d+|car-\d+)$/.test(id) || (date && !validDate(date)))
+  if (!vehicleId(id) || (date && !validDate(date)))
     throw Error("Check the vehicle and start date.");
   const docs = vehicles.db.read(vehicles).docs;
   const current = serviceDates(docs).get(id) || "";
@@ -54,12 +69,13 @@ export function saveProfile(tx, vehicles, id, previous, date, ww) {
   if (previous.date !== current || previous.ww !== old)
     throw Error("Vehicle details changed. Reopen the vehicle and try again.");
   const number = normalizeWW(ww);
-  if (number !== old) {
+  const hasAlias = docs.some(entry => entry.id === "ww-" + id);
+  if (number !== old || (number && !hasAlias)) {
     const ref = doc(vehicles, "ww-" + id);
-    if (number && [...plates.values()].includes(number))
+    if (number && [...plates].some(([other,plate]) => other !== id && plate === number))
       throw Error("This WW plate is already linked to another car.");
     if (number) tx.set(ref, {vehicle:id, plate:number});
-    else tx.delete(ref);
+    else if (hasAlias) tx.delete(ref);
   }
   if (date === current) return;
   const ref = day => doc(vehicles, "since-" + day + "-" + id);
