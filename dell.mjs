@@ -46,6 +46,19 @@ function snapshot(ref,rows){
   }
   return {docs,metadata:meta,forEach:f=>docs.forEach(f),docChanges:()=>docs};
 }
+export function readOnlyDatabase(entries){
+  const rows=new Map(entries);
+  return {
+    read:ref=>snapshot(ref,rows),
+    refresh:async()=>{},
+    watch({ref,next,fail}){
+      let active=true;
+      Promise.resolve().then(()=>active&&next(snapshot(ref,rows))).catch(fail);
+      return ()=>{active=false};
+    },
+    async transact(){throw Error('Offline · Read only')}
+  };
+}
 export function connect(auth,url){
   const listeners=new Set();
   let observer;

@@ -8,7 +8,7 @@ function startup(key='owner:copy',search=''){
  const paths=[];
  let tick;
  const api=runInNewContext(code+';savedStartup',{
-  localStorage:{getItem:()=>key},document:{getElementById:()=>({classList:{contains:()=>true}})},
+  window:{},localStorage:{getItem:()=>key},document:{getElementById:()=>({classList:{contains:()=>true}})},
   URLSearchParams,location:{search,replace:path=>paths.push(path)},navigator:{serviceWorker:{controller:{}}},
   setTimeout(fn,ms){assert.equal(ms,6000);tick=fn},clearTimeout(){tick=null}
  });

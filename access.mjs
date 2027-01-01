@@ -1,6 +1,6 @@
 import {languages} from './languages.mjs?v=9';
-import {remember,forget,resume} from './staff-login.mjs?v=2';
-import {clearCopy} from './offline-store.mjs?v=1';
+import {remember,forget,resume} from './staff-login.mjs?v=3';
+import {clearCopy} from './offline-store.mjs?v=2';
 const endpoint='https://iris-admin.blackiris-gps.workers.dev';
 const sections={today:'Today',bookings:'Bookings',planning:'Planning',finance:'Finance & Reports',vehicles:'My vehicles',compare:'Compare vehicles',service:'Tasks & alerts',expenses:'Office expenses',bank:'Bank transfers',inventory:'Inventory',billing:'Facturation',contracts:'Contracts',blacklist:'Black List'};
 const formFields={blacklist:['name','cin'],service:['description','dueDate'],expenses:['title','date','amount'],bank:['title','date','amount'],bookings:['clientName','location','agent']};
@@ -167,7 +167,10 @@ export async function restoreStaff(){
  const account=await resume(request);
  return account?employeeSession(account):null;
 }
-function employeeSession(account){
+export function offlineEmployee(id,permissions){
+ return employeeSession({id,permissions},true);
+}
+function employeeSession(account,offline=false){
  const auth='Staff '+account.token,permissions=account.permissions;
  const can=(k,op='view')=>!!permissions[k]?.includes(op);
  let ended=false;
@@ -217,6 +220,7 @@ function employeeSession(account){
   const style=document.createElement('style');
   style.textContent=hide.join(',')+'{display:none!important}#dock{grid-template-columns:repeat('+Math.max(1,1+['today','bookings','planning','finance'].filter(k=>can(k)).length)+',1fr)!important}';
   document.head.append(style);
+  if(offline)return;
   setInterval(()=>{if(!document.hidden)check()},3000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
   window.addEventListener('pageshow',e=>{if(e.persisted)check()});

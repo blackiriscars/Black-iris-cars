@@ -4,7 +4,7 @@ import {
   onSnapshot,
   runTransaction,
   Timestamp,
-} from "./dell.mjs?v=roles5";
+} from "./dell.mjs?v=roles6";
 
 const $ = (id) => document.getElementById(id),
   val = (id) => $(id).value;
@@ -756,7 +756,6 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     );
     const uncertain = unmatched.length > 0;
     const free = fleet.filter((id) => !busy.has(id) && plate(id));
-    const missing = fleet.some((id) => !plate(id));
     const alert = uncertain
       ? buttons(
           "unmatched",
@@ -824,12 +823,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
             );
           })
       : [];
-    const warning = missing
-      ? '<p class="rangeError">Only cars with a registered plate can be checked.</p>'
-      : "";
     return (
       alert +
-      warning +
       summary +
       (rows.length
         ? '<details class="setup busyList"><summary>Unavailable · ' +
@@ -1503,7 +1498,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     // Vehicle registrations have their own user-scoped collection. Nothing
     // in the public vehicle catalogue or existing bookings is migrated.
     vehicles = collection(db, "admin_settings", uid, "vehicles");
-    if(!window.irisAllowed)await registerFleet();
+    if(!window.irisAllowed&&!window.irisOffline)await registerFleet();
     if (session !== generation) return;
     let revision = 0;
     unsubscribe = onSnapshot(
@@ -1767,7 +1762,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       // Preserve already unlocked private notes on trusted devices.
       // They are independent of fleet registration and normal booking edits.
       try {
-        const saved = !window.irisAllowed && localStorage["irisSetup-" + uid];
+        const saved = !window.irisOffline && !window.irisAllowed && localStorage["irisSetup-" + uid];
         if (saved) await unlock(saved);
       } catch {}
       if (session !== generation) return;

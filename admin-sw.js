@@ -1,9 +1,39 @@
-// Cache only a static, read-only viewer. Never cache Admin or API responses.
-const viewer='/admin-offline.html',cacheName='iris-view-1';
+// Public shell and its static dependencies only. Records live in IndexedDB.
+const viewer='/admin.html',cacheName='iris-shell-1';
+const files=[
+ '/pricing.js?v=fleet3','/admin-base.css?v=1','/admin-tools.css?v=4','/access.css?v=3',
+ '/offline-admin.mjs?v=1','/admin-tools.js?v=staff10','/money.mjs?v=1','/dell.mjs?v=roles6',
+ '/task-completion.mjs?v=4','/access.mjs?v=10','/languages.mjs?v=9',
+ '/staff-login.mjs?v=3','/offline-store.mjs?v=2'
+];
+const styles=[
+ 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css',
+ 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap'
+];
+async function saveStyle(cache,url){
+ const res=await fetch(url,{credentials:'omit'});
+ if(!res.ok)return;
+ const css=await res.clone().text();
+ await cache.put(url,res);
+ const fonts=new Set();
+ for(const match of css.matchAll(/url\(['"]?([^'")]+\.woff2)['"]?\)/g)){
+  const font=new URL(match[1],url);
+  if(['https://fonts.gstatic.com','https://cdnjs.cloudflare.com'].includes(font.origin))fonts.add(font.href);
+ }
+ await Promise.allSettled([...fonts].map(async font=>{
+  const response=await fetch(font,{credentials:'omit'});
+  if(response.ok)await cache.put(font,response);
+ }));
+}
 async function offlinePage(){
   try{
     const cached=await (await caches.open(cacheName)).match(viewer);
-    if(cached)return cached;
+    if(cached){
+      const html=(await cached.text()).replace('<html lang="en">','<html lang="en" data-offline>')
+        .replace(/^.*(?:rel="preconnect"|www\.gstatic\.com\/firebasejs.*rel="modulepreload"|rel="modulepreload" href="https:|<script async type="module" src="\.\/admin-start|<script async src="https:).*$/gm,'');
+      return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
+        'Content-Security-Policy':"connect-src 'none'; form-action 'none'; object-src 'none'"}});
+    }
   }catch{}
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -18,6 +48,16 @@ async function offlinePage(){
 }
 self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url);
+  const local=url.origin===self.location.origin&&files.includes(url.pathname+url.search);
+  const style=styles.includes(url.href)||request.destination==='font'&&
+    ['https://fonts.gstatic.com','https://cdnjs.cloudflare.com'].includes(url.origin);
+  if(request.method==='GET'&&request.mode!=='navigate'&&(local||style)){
+    event.respondWith((async()=>{
+      const cache=await caches.open(cacheName);
+      return await cache.match(request.url,{ignoreVary:true})||fetch(request);
+    })());
+    return;
+  }
   if(request.mode!=='navigate'||request.method!=='GET'||
      url.origin!==self.location.origin||url.pathname!=='/admin.html')return;
   if(url.searchParams.get('offline')==='1'){
@@ -34,10 +74,21 @@ self.addEventListener('fetch',event=>{
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const page=await fetch(viewer,{cache:'no-store'});
   if(!page.ok)throw Error('Offline viewer unavailable');
-  await (await caches.open(cacheName)).put(viewer,page);
+  if(!(await page.clone().text()).includes('window.irisOffline='))throw Error('Admin update pending');
+  const cache=await caches.open(cacheName);
+  await Promise.all(files.map(async path=>{
+    const res=await fetch(path,{cache:'no-store'});
+    if(!res.ok)throw Error('Missing Admin dependency');
+    await cache.put(path,res);
+  }));
+  await cache.put(viewer,page);
+  await Promise.allSettled(styles.map(url=>saveStyle(cache,url)));
   await self.skipWaiting();
 })()));
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', event => event.waitUntil((async()=>{
+  await self.clients.claim();
+  await caches.delete('iris-view-1');
+})()));
 
 self.addEventListener('push', event => {
   const body = event.data?.text() || 'Open Black Iris Cars for your fleet update.';

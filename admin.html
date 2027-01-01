@@ -11,7 +11,8 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <script>
-        if ('serviceWorker' in navigator) {
+        window.irisOffline=document.documentElement.hasAttribute('data-offline')||location.search==='?offline=1';
+        if ('serviceWorker' in navigator && !window.irisOffline) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./admin-sw.js', {scope:'./admin.html'})
                     .catch(() => console.warn('Offline launch screen unavailable.'));
@@ -36,15 +37,15 @@
     <link rel="preconnect" href="https://iris-admin.blackiris-gps.workers.dev" crossorigin>
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
-    <link rel="modulepreload" href="./dell.mjs?v=roles5">
-    <link rel="modulepreload" href="./admin-tools.js?v=staff9">
+    <link rel="modulepreload" href="./dell.mjs?v=roles6">
+    <link rel="modulepreload" href="./admin-tools.js?v=staff10">
     <link rel="modulepreload" href="./money.mjs?v=1">
     <script>
         // Only a returning visit can fall back to the same device's saved view.
         const savedStartup=(()=>{
             const marker='iris-offline-active-v1';
             const read=()=>{try{return localStorage.getItem(marker)}catch{return null}};
-            let key=new URLSearchParams(location.search).has('open')?null:read();
+            let key=window.irisOffline||new URLSearchParams(location.search).has('open')?null:read();
             function stop(){clearTimeout(timer);key=null}
             function fallback(error){
                 const allowed=key && key===read() &&
@@ -54,7 +55,7 @@
                 if(error && !(error.status>=500 || error.status===408 ||
                     (!error.status && ['TypeError','TimeoutError','NetworkError','AbortError'].includes(error.name)) ||
                     error.code==='auth/network-request-failed'))return false;
-                location.replace(navigator.serviceWorker?.controller?'./admin.html?offline=1':'./admin-offline.html');
+                location.replace('./admin.html?offline=1');
                 return true;
             }
             const timer=setTimeout(()=>fallback(),6000);
@@ -63,7 +64,7 @@
         // Keep a retry available if a network outage prevents the modules loading.
         setTimeout(()=>{
             const screen=document.getElementById('login-screen');
-            if(!screen?.classList.contains('restoring'))return;
+            if(window.irisOffline||!screen?.classList.contains('restoring'))return;
             const status=document.getElementById('sessionCheck');
             const retry=document.createElement('button');
             retry.type='button';
@@ -74,7 +75,7 @@
             screen.classList.remove('restoring');
         },20000);
     </script>
-    <script async type="module" src="./admin-start.mjs?v=4"></script>
+    <script type="module" async>if(!window.irisOffline)import('./admin-start.mjs?v=5')</script>
     <script defer src="pricing.js?v=fleet3"></script>
     <link rel="stylesheet" href="./admin-base.css?v=1">
     <link media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -965,17 +966,24 @@
 
 
     <script type="module">
-        import { onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, browserPopupRedirectResolver, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import {auth, db, standalone, employee, ownerUid, firebaseConfig, useStaff, initialRecords} from './admin-start.mjs?v=4';
-        import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles5";
+        const offline=window.irisOffline;
+        const [sessionModule,loginModule]=await Promise.all(offline
+            ? [import('./offline-admin.mjs?v=1'),{}]
+            : [import('./admin-start.mjs?v=5'),import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js')]);
+        const {auth,db,standalone,ownerUid,firebaseConfig,initialRecords}=sessionModule;
+        let employee=sessionModule.employee;
+        const useStaff=session=>{sessionModule.useStaff(session);employee=session};
+        const {onAuthStateChanged,signInWithEmailAndPassword,GoogleAuthProvider,browserPopupRedirectResolver,signInWithPopup,linkWithPopup,signOut}=loginModule;
+        import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles6";
 
-        import {completeTask} from './task-completion.mjs?v=3';
-        import {install,styleReport} from './admin-tools.js?v=staff9'
+        import {completeTask} from './task-completion.mjs?v=4';
+        import {install,styleReport} from './admin-tools.js?v=staff10'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
-        import {selectCopy,watchCopy,clearCopy,hasCopy} from './offline-store.mjs?v=1';
+        import {selectCopy,watchCopy,clearCopy,hasCopy} from './offline-store.mjs?v=2';
         let unreachable=false,copyFailed=false;
         function updateConnection(){
+            if(offline)return;
             const notice=document.getElementById('offlineNotice');
             const lost=unreachable||!navigator.onLine;
             notice.hidden=!currentUser||(!lost&&!copyFailed);
@@ -1028,12 +1036,13 @@
             if (!currentUser) return;
             if(section==='team'||section==='blacklist'){
                 const root=document.getElementById('view-'+section);
+                if(offline){root.textContent=sessionModule.message;return}
                 if(employee){
                     if(section==='blacklist'&&employee.permissions.blacklist)employee.blacklist(root);
                     return;
                 }
                 root.textContent='Loading…';
-                import('./access.mjs?v=9').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=10').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1062,8 +1071,8 @@
         const googleLogin = document.getElementById('googleLogin');
         const linkGoogle = document.getElementById('linkGoogle');
         const loginError = document.getElementById('loginError');
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({prompt: 'select_account'});
+        const provider = offline?null:new GoogleAuthProvider();
+        provider?.setCustomParameters({prompt: 'select_account'});
 
         function showLoginError(message) {
             document.getElementById('errorMsg').textContent = message;
@@ -1163,14 +1172,30 @@
                 sessionCheck.append(retry);
             }
         }
-        onAuthStateChanged(auth, async (user) => {
+        if(offline){
+            savedStartup.stop();
+            // Finish initializing the page before requesting its first render.
+            queueMicrotask(async()=>{
+                try{
+                    currentUser={uid:employee?.id||ownerUid};
+                    employee?.configure();
+                    await iris.init(ownerUid);
+                    loadBookings();
+                    loadServices();
+                    employee?.start();
+                    const screen=document.getElementById('login-screen');
+                    screen.classList.remove('restoring');
+                    screen.classList.add('hidden');
+                }catch(error){console.error(error);sessionModule.unavailable()}
+            });
+        }else onAuthStateChanged(auth, async (user) => {
             sessionCheck.hidden = true;
             if(employee){if(user)location.reload();return}
             if(user && user.uid!==ownerUid)savedStartup.stop();
             savedStartup.expect(user?'owner:':'staff-');
             if(!user&&!currentUser){
                 try{
-                    const access=await import('./access.mjs?v=9');
+                    const access=await import('./access.mjs?v=10');
                     const session=await access.restoreStaff();
                     if(auth.currentUser||employee)return;
                     if(session){
@@ -1187,7 +1212,7 @@
                     showLoginError('Could not check your sign-in. Check the Dell connection and reopen Admin.');
                 }
             }
-            if(user?.uid===ownerUid)import('./staff-login.mjs?v=2').then(m=>m.forget()).catch(()=>{});
+            if(user?.uid===ownerUid)import('./staff-login.mjs?v=3').then(m=>m.forget()).catch(()=>{});
             loginForm.hidden = !!user && user.uid === ownerUid;
             const loginScreen = document.getElementById('login-screen');
             loginScreen.classList.toggle('restoring',!!user && user.uid===ownerUid);
@@ -1253,7 +1278,7 @@
             const email=document.getElementById('email').value.trim();
             const password=document.getElementById('password').value;
             login(loginForm.querySelector('[type="submit"]'),async()=>{
-                const access=await import('./access.mjs?v=9');
+                const access=await import('./access.mjs?v=10');
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
                 await enterEmployee(await access.staff(email,password));
             });
@@ -1438,7 +1463,7 @@
             pricingButton.disabled = true;
             const loading = document.getElementById('loading');
             onSnapshot(collection(db, collectionPath), {includeMetadataChanges:true}, (snapshot) => {
-                confirmedFleet(snapshot);
+                if(!offline)confirmedFleet(snapshot);
                 if (ready.has('fleet') && snapshot.docChanges().length === 0) return;
                 const firstLoad = !ready.has('fleet');
                 ready.add('fleet');
@@ -1488,7 +1513,7 @@
 
                 div.innerHTML = `
                     <div class="relative h-48 bg-gray-200 pointer-events-none select-none">
-                        <img src="${car.imageUrl || ''}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/600x400?text=No+Image'">
+                        <img src="${car.imageUrl || ''}" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='https://placehold.co/600x400?text=No+Image'">
                         <div class="absolute top-2 right-2"><span class="px-2 py-1 rounded-md text-xs font-bold uppercase ${statusColor}">${car.status}</span></div>
                     </div>
                     <div class="p-4 flex-1 flex flex-col">
@@ -1511,6 +1536,7 @@
             enableReorder(grid);
         }
         function enableReorder(grid) {
+            if(offline)return;
             if (sortable) sortable.destroy();
             if(employee)return;
             if(!window.Sortable){
@@ -2374,6 +2400,11 @@
         const onFinance=()=>!document.getElementById('view-finance').classList.contains('hidden');
         const allDates=()=>period.value==='allTime' && startDate.value==='2000-01-01' && finishDate.value==='2099-12-31';
         function loadSummary() {
+            if(offline){
+                totals=db.read(doc(db,'admin_settings',ownerUid,'finance','allTime')).data();
+                totalsFailed=!totals||!['revenue','received','rest','expenses','transfers'].every(k=>Number.isFinite(totals[k]));
+                return;
+            }
             ledger.watch(value=>{
                 totals=value;
                 totalsFailed=false;
@@ -2767,11 +2798,11 @@
 
             iris.modal(item)
             document.getElementById('bookingAuthor')?.remove();
-            if(!employee){
+            if(!offline&&!employee){
                 const note=document.createElement('small');
                 note.id='bookingAuthor';
                 document.getElementById('modalContract').after(note);
-                import('./access.mjs?v=9').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+                import('./access.mjs?v=10').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
             }
 
 
