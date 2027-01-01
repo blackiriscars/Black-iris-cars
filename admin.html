@@ -949,6 +949,7 @@
         import {auth, db, standalone, employee, ownerUid, firebaseConfig, useStaff, initialRecords} from './admin-start.mjs?v=2';
         import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles3";
 
+        import {completeTask} from './task-completion.mjs?v=1';
         import {install,styleReport} from './admin-tools.js?v=staff7'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
@@ -2013,7 +2014,7 @@
                         </div>
                         <div class="flex gap-1">
                              <button onclick="window.editService('${item.id}')" class="h-8 w-8 rounded-lg text-gray-400 hover:bg-blue-50 hover:text-blue-600 transition flex items-center justify-center" title="Edit"><i class="fas fa-pencil-alt text-xs"></i></button>
-                             <button onclick="window.markServiceDone('${item.id}')" class="h-8 w-8 rounded-lg text-gray-400 hover:bg-green-50 hover:text-green-600 transition flex items-center justify-center" title="Mark Done"><i class="fas fa-check text-xs"></i></button>
+                             <button onclick="window.markServiceDone('${item.id}',this)" class="h-8 w-8 rounded-lg text-gray-400 hover:bg-green-50 hover:text-green-600 transition flex items-center justify-center" title="Mark Done"><i class="fas fa-check text-xs"></i></button>
                              <button onclick="window.deleteService('${item.id}')" class="h-8 w-8 rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 transition flex items-center justify-center" title="Delete"><i class="fas fa-trash text-xs"></i></button>
                         </div>
                     `;
@@ -2052,47 +2053,22 @@
             }
         }
 
-        window.markServiceDone = async function(id) {
+        const completingTasks = new Set();
+        window.markServiceDone = async function(id, button) {
             if(!mayTask('edit'))return;
             const task = allServices.find(s => s.id === id);
-            if(!task) return;
-
-            if(confirm("Mark this task as completed?")) {
-                const batch = writeBatch(db);
-                batch.update(doc(db, serviceCollection, id), {
-                    status: 'done',
-                    completedAt: serverTimestamp()
-                });
-
-                if (task.recurrence && task.recurrence !== 'none') {
-                    const currentCount = task.repeatCount || 1;
-                    const limit = task.repeatLimit; 
-                    
-                    if (!limit || currentCount < limit) {
-                        const currentDue = new Date(task.dueDate);
-                        let nextDue = new Date(currentDue);
-                        if (task.recurrence === 'weekly') nextDue.setDate(nextDue.getDate() + 7);
-                        if (task.recurrence === 'monthly') nextDue.setMonth(nextDue.getMonth() + 1);
-                        if (task.recurrence === 'yearly') nextDue.setFullYear(nextDue.getFullYear() + 1);
-                        const nextDueISO = iris.local(nextDue);
-                        const newTaskRef = doc(collection(db, serviceCollection));
-                        batch.set(newTaskRef, {
-
-                            vehicle:task.vehicle||'', until:task.until?iris.local(new Date(+nextDue+(new Date(task.until)-currentDue))):'',
-                            description: task.description,
-                            type: task.type || 'general',
-                            recurrence: task.recurrence,
-                            dueDate: nextDueISO,
-                            cost: task.cost, 
-                            repeatLimit: limit, 
-                            repeatCount: currentCount + 1, 
-                            status: 'pending',
-                            createdAt: serverTimestamp()
-                        });
-                    }
-                }
+            if(!task || task.status === 'done' || completingTasks.has(id))return;
+            if(!confirm("Mark this task as completed?"))return;
+            completingTasks.add(id);
+            if(button)button.disabled=true;
+            try {
                 requireConnection();
-                await batch.commit();
+                await completeTask(db, serviceCollection, id);
+            } catch(e) {
+                alert("Check the task before retrying. " + e.message);
+            } finally {
+                completingTasks.delete(id);
+                if(button)button.disabled=false;
             }
         }
 
