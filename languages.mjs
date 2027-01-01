@@ -18,6 +18,15 @@ Facturation|Facturation|الفواتير
 Contracts|Contrats|العقود
 Website|Site web|الموقع
 Black List|Liste noire|القائمة السوداء
+Search before accepting a rental. A match is a warning only.|Vérifiez avant de louer. Une correspondance est un simple avertissement.|تحقق قبل قبول الكراء. التطابق مجرد تنبيه.
+Search name or CIN…|Rechercher par nom ou CIN…|البحث بالاسم أو رقم البطاقة الوطنية…
+Add person|Ajouter une personne|إضافة شخص
+Edit person|Modifier la fiche|تعديل بيانات الشخص
+Full name|Nom complet|الاسم الكامل
+CIN (optional)|CIN (facultative)|رقم البطاقة الوطنية (اختياري)
+Found on Black List|Présent sur la liste noire|موجود في القائمة السوداء
+No match on Black List|Aucun résultat dans la liste noire|لا توجد نتيجة في القائمة السوداء
+Remove|Retirer|إزالة
 Sign out|Déconnexion|تسجيل الخروج
 Daily schedule|Programme du jour|برنامج اليوم
 Notifications|Notifications|الإشعارات

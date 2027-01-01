@@ -1,8 +1,9 @@
-import {languages} from './languages.mjs?v=7';
+import {languages} from './languages.mjs?v=8';
+import {remember,forget,resume} from './staff-login.mjs?v=1';
 const endpoint='https://iris-admin.blackiris-gps.workers.dev';
 const sections={today:'Today',bookings:'Bookings',planning:'Planning',finance:'Finance & Reports',vehicles:'My vehicles',compare:'Compare vehicles',service:'Tasks & alerts',expenses:'Office expenses',bank:'Bank transfers',inventory:'Inventory',billing:'Facturation',contracts:'Contracts',blacklist:'Black List'};
-const formFields={blacklist:['name'],service:['description','dueDate'],expenses:['title','date','amount'],bank:['title','date','amount'],bookings:['clientName','location','agent']};
-const labels={name:'Full name',clientName:'Client',carName:'Vehicle',start:'Pickup',end:'Return',price:'Daily rate',amountReceived:'Advance',date:'Date',dueDate:'Due',bookingsCount:'Bookings',rest:'Balance',extraAmount:'Extras',restPaid:'Balance paid',contractNumber:'Contract number',createdAt:'Created'};
+const formFields={blacklist:['name','cin'],service:['description','dueDate'],expenses:['title','date','amount'],bank:['title','date','amount'],bookings:['clientName','location','agent']};
+const labels={cin:'CIN (optional)',name:'Full name',clientName:'Client',carName:'Vehicle',start:'Pickup',end:'Return',price:'Daily rate',amountReceived:'Advance',date:'Date',dueDate:'Due',bookingsCount:'Bookings',rest:'Balance',extraAmount:'Extras',restPaid:'Balance paid',contractNumber:'Contract number',createdAt:'Created'};
 const label=k=>labels[k]||k[0].toUpperCase()+k.slice(1);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const norm=v=>String(v).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g,' ');
@@ -45,7 +46,7 @@ function memberEditor(m,save){
  }).join('');
  const d=popup(m.id?'Edit employee':'Add employee','<div class="biForm">'+field('name',m.name)+field('email',m.email,'email')+field('password','','password',!!m.id,m.id?'New password · leave blank to keep':'Password · at least 12 characters')+
  '<label class="biCheck"><input type="checkbox" name="enabled" '+(enabled?'checked':'')+'> Account active</label></div><label class="biCheck"><input type="checkbox" data-show> Show password</label><p>Give the password directly to the employee. You can replace it later.</p><h3>Section access</h3><p>Unchecked sections stay hidden. Edit includes corrections. Changing an account signs it out on every device.</p><div class="biRules">'+permissionRows+'</div>'+
- (m.activity?.length?'<h3>Recent activity</h3>'+m.activity.map(a=>'<p>'+esc(date(a.at))+' · '+esc(a.event)+'</p>').join(''):''),async (values,dialog)=>{
+ (m.activity?.length?'<details><summary style="cursor:pointer">Last 10 sign-ins</summary>'+m.activity.filter(a=>a.event==='Signed in').slice(0,10).map(a=>'<p>'+esc(date(a.at))+' · Signed in</p>').join('')+'</details>':''),async (values,dialog)=>{
   const permissions={};
   for(const row of dialog.querySelectorAll('[data-key]')){
    const list=[...row.querySelectorAll(':checked')].map(el=>el.value);
@@ -77,16 +78,19 @@ function team(root,send,members){
 function records(root,key,rights,send,result){
  const allowed=op=>rights.includes(op),black=key==='blacklist';
  const info={blacklist:'Search before accepting a rental. A match is a warning only.',bookings:'Client details and rental dates',planning:'Rental dates by vehicle',today:'Rentals covering today',billing:'Invoice numbers, dates and client names',contracts:'Contract references and status',finance:'All-time totals in DH'};
- root.innerHTML=bar(sections[key],info[key]||'Records from the Dell',btn('Refresh','refresh')+(allowed('add')?btn(black?'Add name':'Add record','add','primary'):''))+'<input class="biSearch" type="search" aria-label="Search" placeholder="'+(black?'Search a client name…':'Search…')+'"><p role="alert"></p><p class="biCount" role="status"></p><div class="biList"></div>';
+ root.innerHTML=bar(sections[key],info[key]||'Records from the Dell',btn('Refresh','refresh')+(allowed('add')?btn(black?'Add person':'Add record','add','primary'):''))+'<input class="biSearch" type="search" aria-label="Search" placeholder="'+(black?'Search name or CIN…':'Search…')+'"><p role="alert"></p><p class="biCount" role="status"></p><div class="biList"></div>';
  const search=root.querySelector('input');
  const rows=result.rows.sort((a,b)=>black?a.name.localeCompare(b.name):String(b.start||b.date||b.dueDate||'').localeCompare(String(a.start||a.date||a.dueDate||'')));
  const list=root.querySelector('.biList');
  const draw=()=>{
-  const q=norm(search.value),matches=rows.filter(v=>norm(Object.entries(v).filter(([k])=>k!=='id').map(([,x])=>x).join(' ')).includes(q));
-  root.querySelector('.biCount').textContent=black&&q?(matches.some(v=>norm(v.name)===q)?'Name found on Black List':matches.length?matches.length+' similar names':'No matching name on Black List'):matches.length+' '+(matches.length===1?'record':'records');
+  const q=norm(search.value),cin=q.replace(/[ -]/g,'');
+  const matches=rows.filter(v=>black
+    ? norm(v.name).includes(q)||Boolean(cin&&norm(v.cin||'').includes(cin))
+    : norm(Object.entries(v).filter(([k])=>k!=='id').map(([,x])=>x).join(' ')).includes(q));
+  root.querySelector('.biCount').textContent=black&&q?(matches.some(v=>norm(v.name)===q||(cin&&norm(v.cin||'')===cin))?'Found on Black List':matches.length?matches.length+' matches':'No match on Black List'):matches.length+' '+(matches.length===1?'record':'records');
   list.innerHTML=matches.map(v=>{
    const i=rows.indexOf(v);
-   const detail=black?'<strong>'+esc(v.name)+'</strong>':'<div class="biDetails">'+Object.entries(v).filter(([k,x])=>k!=='id'&&x!=='').map(([k,x])=>'<div><small>'+esc(label(k))+'</small><b>'+esc(typeof x==='boolean'?x?'Yes':'No':String(x).replace(/(\d)T(\d)/,'$1 $2'))+'</b></div>').join('')+'</div>';
+   const detail=black?'<div translate="no"><strong>'+esc(v.name)+'</strong>'+(v.cin?'<details><summary style="cursor:pointer">CIN · •••'+esc(v.cin.slice(-2))+'</summary><b dir="ltr">'+esc(v.cin)+'</b></details>':'')+'</div>':'<div class="biDetails">'+Object.entries(v).filter(([k,x])=>k!=='id'&&x!=='').map(([k,x])=>'<div><small>'+esc(label(k))+'</small><b>'+esc(typeof x==='boolean'?x?'Yes':'No':String(x).replace(/(\d)T(\d)/,'$1 $2'))+'</b></div>').join('')+'</div>';
    return '<article>'+detail+'<div class="biActions">'+(allowed('edit')?btn('Edit','edit'+i):'')+(allowed('delete')?btn('Remove','delete'+i,'danger'):'')+'</div></article>';
   }).join('');
  };
@@ -104,14 +108,14 @@ function records(root,key,rights,send,result){
     if(confirm('Remove '+(black?row.name:'this record')+'? This cannot be undone.'))await update({action:'delete',id:row.id});
     return;
    }
-   const add=op==='add',fields=[...formFields[key]];
+   const add=op==='add',fields=black&&!result.cinSupported?['name']:[...formFields[key]];
    let select='';
    if(key==='bookings'&&add){
     fields.push('start','end','price','amountReceived');
     select='<label>Vehicle<select name="vehicle" required><option value="">Select vehicle</option>'+Object.entries(result.vehicles).map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('')+'</select></label>';
    }
    const types={date:'date',amount:'number',start:'datetime-local',end:'datetime-local',dueDate:'datetime-local',price:'number',amountReceived:'number'};
-   popup((add?'Add ':'Edit ')+(black?'name':sections[key]),'<div class="biForm">'+select+fields.map(k=>field(k,row?.[k]??(k==='amountReceived'?0:''),types[k],['agent','location'].includes(k))).join('')+'</div>',values=>update({action:add?'add':'edit',id:row?.id,fields:values}));
+   popup((add?'Add ':'Edit ')+(black?'person':sections[key]),'<div class="biForm">'+select+fields.map(k=>field(k,row?.[k]??(k==='amountReceived'?0:''),types[k],['agent','location','cin'].includes(k))).join('')+'</div>',values=>update({action:add?'add':'edit',id:row?.id,fields:values}));
   }catch(err){error(root,err)}
  };
 }
@@ -154,16 +158,24 @@ export async function isEmployee(email){
 }
 export async function staff(email,password){
  const account=await request('/staff',{action:'login',email,password});
+ await remember(account.token);
+ return employeeSession(account);
+}
+export async function restoreStaff(){
+ const account=await resume(request);
+ return account?employeeSession(account):null;
+}
+function employeeSession(account){
  const auth='Staff '+account.token,permissions=account.permissions;
  const can=(k,op='view')=>!!permissions[k]?.includes(op);
  let ended=false;
- function exit(){
+ async function exit(){
   if(ended)return;ended=true;
-  document.documentElement.style.visibility='hidden';location.replace(location.pathname);
+  document.documentElement.style.visibility='hidden';await forget(account.token);location.replace(location.pathname);
  }
  const send=async p=>{
   try{return await request('/staff',p,auth)}
-  catch(e){if(e.status===401)exit();throw e}
+  catch(e){if(e.status===401)await exit();throw e}
  };
  const map={dashboard:'today',plan:'planning',garage:'vehicles',fleet:'inventory',alerts:'service'};
  const allowed=k=>k==='tools'||can(map[k]||k);
@@ -205,7 +217,7 @@ export async function staff(email,password){
   document.head.append(style);
   setInterval(()=>{if(!document.hidden)check()},3000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
-  window.addEventListener('pageshow',e=>{if(e.persisted)exit()});
+  window.addEventListener('pageshow',e=>{if(e.persisted)check()});
  }
  function start(){
   const first=names.find(allowed);
@@ -223,5 +235,5 @@ export async function staff(email,password){
  async function blacklist(root){
   try{records(root,'blacklist',permissions.blacklist,send,await send({action:'view',section:'blacklist'}))}catch(e){error(root,e)}
  }
- return {id:account.id,permissions,can,configure,start,send,blacklist,logout:async()=>{try{await send({action:'logout'})}finally{exit()}}};
+ return {id:account.id,permissions,can,configure,start,send,blacklist,logout:async()=>{await forget(account.token);try{await send({action:'logout'})}finally{await exit()}}};
 }

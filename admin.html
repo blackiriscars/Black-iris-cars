@@ -1000,7 +1000,7 @@
                     return;
                 }
                 root.textContent='Loading…';
-                import('./access.mjs?v=7').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=8').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1098,9 +1098,49 @@
                 openDocument(user,site,tab.document);
             });
         }
+        async function enterEmployee(session) {
+            if(auth.currentUser||employee)return;
+            useStaff(session);
+            loginForm.reset();
+            const screen=document.getElementById('login-screen');
+            const site=new URLSearchParams(location.search).get('open');
+            if(site==='facture'||site==='contracts')return openDocument(null,site);
+            try {
+                await db.refresh();
+                if(auth.currentUser)return;
+                currentUser={uid:session.id};
+                session.configure();
+                await iris.init(ownerUid);
+                loadBookings();
+                loadServices();
+                session.start();
+                screen.classList.remove('restoring');
+                screen.classList.add('hidden');
+            } catch {
+                screen.classList.remove('restoring','hidden');
+                loginForm.hidden=true;
+                sessionCheck.hidden=false;
+                sessionCheck.textContent='Could not load Admin. Check the Dell connection. ';
+                const retry=document.createElement('button');
+                retry.type='button';retry.textContent='Retry';retry.onclick=()=>location.reload();
+                sessionCheck.append(retry);
+            }
+        }
         onAuthStateChanged(auth, async (user) => {
             sessionCheck.hidden = true;
             if(employee){if(user)location.reload();return}
+            if(!user&&!currentUser){
+                try{
+                    const access=await import('./access.mjs?v=8');
+                    const session=await access.restoreStaff();
+                    if(auth.currentUser||employee)return;
+                    if(session)return enterEmployee(session);
+                }catch{
+                    if(auth.currentUser||employee)return;
+                    showLoginError('Could not check your sign-in. Check the Dell connection and reopen Admin.');
+                }
+            }
+            if(user?.uid===ownerUid)import('./staff-login.mjs?v=1').then(m=>m.forget()).catch(()=>{});
             loginForm.hidden = !!user && user.uid === ownerUid;
             const loginScreen = document.getElementById('login-screen');
             loginScreen.classList.toggle('restoring',!!user && user.uid===ownerUid);
@@ -1162,22 +1202,9 @@
             const email=document.getElementById('email').value.trim();
             const password=document.getElementById('password').value;
             login(loginForm.querySelector('[type="submit"]'),async()=>{
-                const access=await import('./access.mjs?v=7');
+                const access=await import('./access.mjs?v=8');
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
-                const session=await access.staff(email,password);
-                if(auth.currentUser)return;
-                useStaff(session);
-                loginForm.reset();
-                try{
-                    await db.refresh();
-                    currentUser={uid:session.id};
-                    session.configure();
-                    await iris.init(ownerUid);
-                    loadBookings();
-                    loadServices();
-                    session.start();
-                    document.getElementById('login-screen').classList.add('hidden');
-                }catch(e){alert('Could not load Admin. Reopen and try again.');location.reload()}
+                await enterEmployee(await access.staff(email,password));
             });
         });
         googleLogin.onclick = () => login(googleLogin, () => signInWithPopup(auth, provider, browserPopupRedirectResolver));
@@ -2693,7 +2720,7 @@
                 const note=document.createElement('small');
                 note.id='bookingAuthor';
                 document.getElementById('modalContract').after(note);
-                import('./access.mjs?v=7').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+                import('./access.mjs?v=8').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
             }
 
 
