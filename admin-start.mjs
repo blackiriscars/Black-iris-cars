@@ -1,6 +1,6 @@
 // Begin restoring the signed-in owner while the browser loads the dashboard.
 import {initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import {connect} from "./dell.mjs?v=roles3";
+import {connect} from "./dell.mjs?v=roles4";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 const ownerUid = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
 const firebaseConfig = {

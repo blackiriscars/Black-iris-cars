@@ -18,6 +18,9 @@ Facturation|Facturation|الفواتير
 Contracts|Contrats|العقود
 Website|Site web|الموقع
 Black List|Liste noire|القائمة السوداء
+View saved records|Consulter les données enregistrées|عرض البيانات المحفوظة
+Preparing offline copy…|Préparation des données hors ligne…|جارٍ إعداد النسخة المحلية…
+Offline copy unavailable|Données hors ligne indisponibles|النسخة المحلية غير متاحة
 Search before accepting a rental. A match is a warning only.|Vérifiez avant de louer. Une correspondance est un simple avertissement.|تحقق قبل قبول الكراء. التطابق مجرد تنبيه.
 Search name or CIN…|Rechercher par nom ou CIN…|البحث بالاسم أو رقم البطاقة الوطنية…
 Add person|Ajouter une personne|إضافة شخص

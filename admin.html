@@ -36,10 +36,22 @@
     <link rel="preconnect" href="https://iris-admin.blackiris-gps.workers.dev" crossorigin>
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
-    <link rel="modulepreload" href="./dell.mjs?v=roles3">
-    <link rel="modulepreload" href="./admin-tools.js?v=staff7">
+    <link rel="modulepreload" href="./dell.mjs?v=roles4">
+    <link rel="modulepreload" href="./admin-tools.js?v=staff8">
     <link rel="modulepreload" href="./money.mjs?v=1">
     <script>
+        // Offer the static viewer while a slow Dell connection is still pending.
+        setTimeout(()=>{
+            const screen=document.getElementById('login-screen');
+            try{
+                if(!screen?.classList.contains('restoring')||!localStorage.getItem('iris-offline-active-v1'))return;
+                const link=document.createElement('a');
+                link.id='earlyOffline';link.textContent='View saved records · Read only';
+                link.href=navigator.serviceWorker?.controller?'./admin.html?offline=1':'./admin-offline.html';
+                link.style.cssText='position:fixed;bottom:18%;color:white;padding:16px;text-decoration:underline';
+                screen.append(link);
+            }catch{}
+        },5000);
         // Keep a retry available if a network outage prevents the modules loading.
         setTimeout(()=>{
             const screen=document.getElementById('login-screen');
@@ -49,12 +61,20 @@
             retry.type='button';
             retry.textContent='Retry connection';
             retry.onclick=()=>location.reload();
+            document.getElementById('earlyOffline')?.remove();
             status.replaceChildren(retry);
+            try{
+                if(localStorage.getItem('iris-offline-active-v1')){
+                    const saved=document.createElement('a');saved.textContent=' · View saved records';
+                    saved.href=navigator.serviceWorker?.controller?'./admin.html?offline=1':'./admin-offline.html';
+                    status.append(saved);
+                }
+            }catch{}
             status.hidden=false;
             screen.classList.remove('restoring');
         },20000);
     </script>
-    <script async type="module" src="./admin-start.mjs?v=2"></script>
+    <script async type="module" src="./admin-start.mjs?v=3"></script>
     <script defer src="pricing.js?v=fleet3"></script>
     <link rel="stylesheet" href="./admin-base.css?v=1">
     <link media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -226,7 +246,7 @@
         </div>
     </div>
 
-    <div hidden role="status" id="offlineNotice" style="position:fixed;top:calc(env(safe-area-inset-top,0px) + 56px);left:50%;transform:translateX(-50%);width:max-content;max-width:94%;z-index:9999;background:#14283e;color:white;padding:6px 12px;border-radius:10px;pointer-events:none;font-size:13px">Offline · Reconnect to save changes</div>
+    <div hidden role="status" id="offlineNotice" style="position:fixed;top:calc(env(safe-area-inset-top,0px) + 56px);left:50%;transform:translateX(-50%);width:max-content;max-width:94%;z-index:9999;background:#14283e;color:white;padding:6px 12px;border-radius:10px;font-size:13px">Offline · <button id="openCopy" style="text-decoration:underline">View saved records</button></div>
     <dialog id="phoneDialog" style="margin:auto;width:min(92vw,420px);max-height:90dvh;border-radius:20px;padding:24px;color:#13283b">
         <form method="dialog"><button class="float-right text-sm font-bold p-2">Close</button></form>
         <h2 class="text-xl font-bold">Phone alerts</h2>
@@ -289,6 +309,7 @@
             </ul>
         </nav>
         <div class="p-4 pb-8 md:pb-4 border-t border-indigo-800 bg-indigo-950 shrink-0">
+            <button type="button" id="viewSaved" style="width:100%;color:white;padding:8px;margin-bottom:8px;border:1px solid #64748b;border-radius:9px" disabled>Preparing offline copy…</button>
             <button type="button" id="linkGoogle" class="hidden w-full mb-3 py-2 rounded-lg bg-white text-slate-800 font-semibold"><i class="fab fa-google mr-2"></i>Link Google account</button>
             <button type="button" onclick="handleLogout()" class="w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded-lg font-medium shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform"><i class="fas fa-sign-out-alt"></i> Sign out</button>
         </div>
@@ -946,20 +967,43 @@
 
     <script type="module">
         import { onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, browserPopupRedirectResolver, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import {auth, db, standalone, employee, ownerUid, firebaseConfig, useStaff, initialRecords} from './admin-start.mjs?v=2';
-        import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles3";
+        import {auth, db, standalone, employee, ownerUid, firebaseConfig, useStaff, initialRecords} from './admin-start.mjs?v=3';
+        import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles4";
 
-        import {completeTask} from './task-completion.mjs?v=1';
-        import {install,styleReport} from './admin-tools.js?v=staff7'
+        import {completeTask} from './task-completion.mjs?v=2';
+        import {install,styleReport} from './admin-tools.js?v=staff8'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
-        function updateConnection() {
-            document.getElementById('offlineNotice').hidden = !standalone || navigator.onLine;
+        import {selectCopy,watchCopy,clearCopy,hasCopy} from './offline-store.mjs?v=1';
+        const viewSaved=document.getElementById('viewSaved');
+        function offline(){
+            location.assign(navigator.serviceWorker?.controller?'./admin.html?offline=1':'./admin-offline.html');
         }
+        viewSaved.onclick=document.getElementById('openCopy').onclick=offline;
+        let unreachable=false;
+        function updateConnection(){
+            document.getElementById('offlineNotice').hidden=!currentUser||(!unreachable&&navigator.onLine);
+        }
+        function enableCopy(permissions){
+            watchCopy(db,permissions,()=>document.documentElement.lang,ready=>{
+                viewSaved.disabled=!ready;
+                viewSaved.textContent=ready?'View saved records':'Offline copy unavailable';
+            });
+            updateConnection();
+        }
+        function offerCopy(){
+            document.getElementById('earlyOffline')?.remove();
+            if(!hasCopy())return;
+            const button=document.createElement('button');
+            button.type='button';button.style.cssText='display:block;margin:10px auto;text-decoration:underline';
+            button.textContent='View saved records · Read only';
+            button.onclick=offline;sessionCheck.hidden=false;sessionCheck.append(button);
+        }
+        window.addEventListener('iris-sync-failed',()=>{unreachable=true;updateConnection()});
+        window.addEventListener('iris-sync-ok',()=>{unreachable=false;updateConnection()});
         function requireConnection() {
             if (standalone && navigator.onLine === false) throw Error('Offline. Reconnect before saving.');
         }
-        updateConnection();
         window.addEventListener('online', updateConnection);
         window.addEventListener('offline', updateConnection);
         
@@ -1000,7 +1044,7 @@
                     return;
                 }
                 root.textContent='Loading…';
-                import('./access.mjs?v=8').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=9').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1100,6 +1144,7 @@
         }
         async function enterEmployee(session) {
             if(auth.currentUser||employee)return;
+            await selectCopy('staff-'+session.id);
             useStaff(session);
             loginForm.reset();
             const screen=document.getElementById('login-screen');
@@ -1110,6 +1155,7 @@
                 if(auth.currentUser)return;
                 currentUser={uid:session.id};
                 session.configure();
+                enableCopy(session.permissions);
                 await iris.init(ownerUid);
                 loadBookings();
                 loadServices();
@@ -1123,7 +1169,7 @@
                 sessionCheck.textContent='Could not load Admin. Check the Dell connection. ';
                 const retry=document.createElement('button');
                 retry.type='button';retry.textContent='Retry';retry.onclick=()=>location.reload();
-                sessionCheck.append(retry);
+                sessionCheck.append(retry);offerCopy();
             }
         }
         onAuthStateChanged(auth, async (user) => {
@@ -1131,16 +1177,20 @@
             if(employee){if(user)location.reload();return}
             if(!user&&!currentUser){
                 try{
-                    const access=await import('./access.mjs?v=8');
+                    const access=await import('./access.mjs?v=9');
                     const session=await access.restoreStaff();
                     if(auth.currentUser||employee)return;
                     if(session)return enterEmployee(session);
+                    document.getElementById('earlyOffline')?.remove();
+                    if(hasCopy())await clearCopy();
                 }catch{
                     if(auth.currentUser||employee)return;
+                    sessionCheck.textContent='Cannot reach the Dell. ';
+                    offerCopy();
                     showLoginError('Could not check your sign-in. Check the Dell connection and reopen Admin.');
                 }
             }
-            if(user?.uid===ownerUid)import('./staff-login.mjs?v=1').then(m=>m.forget()).catch(()=>{});
+            if(user?.uid===ownerUid)import('./staff-login.mjs?v=2').then(m=>m.forget()).catch(()=>{});
             loginForm.hidden = !!user && user.uid === ownerUid;
             const loginScreen = document.getElementById('login-screen');
             loginScreen.classList.toggle('restoring',!!user && user.uid===ownerUid);
@@ -1157,17 +1207,19 @@
                 if(site==='facture'||site==='contracts')return openDocument(user,site);
                 if (currentUser?.uid === user.uid) return;
                 try {
+                    await selectCopy('owner');
                     await initialRecords(user);
                 } catch {
                     if(auth.currentUser!==user)return;
                     loginScreen.classList.remove('hidden','restoring');
                     sessionCheck.hidden=false;
-                    sessionCheck.textContent='Your records could not load. Check the Dell connection and reload.';
+                    sessionCheck.textContent='Your records could not load. Check the Dell connection and reload.';offerCopy();
                     return;
                 }
                 if(auth.currentUser!==user)return;
                 sessionCheck.hidden=true;
                 currentUser = user;
+                enableCopy(null);
 
                 iris.init(user.uid).catch(e=>alert(e.message))
                 loginScreen.classList.remove('restoring');
@@ -1176,7 +1228,7 @@
                 loadBookings();
                 loadServices();
             } else {
-                if(currentUser){iris.lock();location.reload();return}
+                if(currentUser){await clearCopy('owner');iris.lock();location.reload();return}
                 currentUser = null;
                 loginScreen.classList.remove('hidden'); 
             }
@@ -1202,7 +1254,7 @@
             const email=document.getElementById('email').value.trim();
             const password=document.getElementById('password').value;
             login(loginForm.querySelector('[type="submit"]'),async()=>{
-                const access=await import('./access.mjs?v=8');
+                const access=await import('./access.mjs?v=9');
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
                 await enterEmployee(await access.staff(email,password));
             });
@@ -1227,7 +1279,7 @@
                 if(employee){await employee.logout();return}
                 try { await documentAction(auth.currentUser,'/end') }
                 catch { alert('Close any open document tabs. The Dell could not confirm sign-out for those tabs.') }
-                iris.lock();await signOut(auth);
+                await clearCopy('owner');iris.lock();await signOut(auth);
                 window.location.reload();
             }
         }
@@ -2720,7 +2772,7 @@
                 const note=document.createElement('small');
                 note.id='bookingAuthor';
                 document.getElementById('modalContract').after(note);
-                import('./access.mjs?v=8').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+                import('./access.mjs?v=9').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
             }
 
 

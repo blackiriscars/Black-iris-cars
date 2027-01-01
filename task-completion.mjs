@@ -1,4 +1,4 @@
-import {doc,runTransaction,serverTimestamp} from './dell.mjs?v=roles3';
+import {doc,runTransaction,serverTimestamp} from './dell.mjs?v=roles4';
 
 // Task records have a fixed schema on the Dell. Only shortened monthly
 // occurrences need a day hint. A manually changed date resets that hint.

@@ -1,6 +1,6 @@
 // Persist only the current staff sign-in. Permissions always come from the Dell.
 // Conditional deletion prevents a stale tab from clearing a newer sign-in.
-const lifetime = 8 * 60 * 60 * 1000;
+import {clearCopy} from './offline-store.mjs?v=1';
 function stored(change) {
   return new Promise((resolve,reject)=>{
     const open=indexedDB.open('iris-staff',1);
@@ -24,10 +24,10 @@ function stored(change) {
     };
   }).catch(()=>null);
 }
-export const remember=token=>stored(()=>({token,until:Date.now()+lifetime}));
+export const remember=token=>stored(()=>({token}));
 export const forget=token=>stored(old=>!token||old?.token===token?undefined:old);
 export async function resume(request){
-  const saved=await stored(old=>old?.until>Date.now()?old:undefined);
+  const saved=await stored(old=>old);
   if(!saved?.token)return null;
   try{
     const account=await request('/staff',{action:'check'},'Staff '+saved.token);
@@ -38,6 +38,7 @@ export async function resume(request){
   }catch(error){
     if(error.status!==401)throw error;
     await forget(saved.token);
+    await clearCopy();
     return null;
   }
 }

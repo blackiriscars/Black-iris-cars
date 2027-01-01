@@ -1,5 +1,6 @@
-import {languages} from './languages.mjs?v=8';
-import {remember,forget,resume} from './staff-login.mjs?v=1';
+import {languages} from './languages.mjs?v=9';
+import {remember,forget,resume} from './staff-login.mjs?v=2';
+import {clearCopy} from './offline-store.mjs?v=1';
 const endpoint='https://iris-admin.blackiris-gps.workers.dev';
 const sections={today:'Today',bookings:'Bookings',planning:'Planning',finance:'Finance & Reports',vehicles:'My vehicles',compare:'Compare vehicles',service:'Tasks & alerts',expenses:'Office expenses',bank:'Bank transfers',inventory:'Inventory',billing:'Facturation',contracts:'Contracts',blacklist:'Black List'};
 const formFields={blacklist:['name','cin'],service:['description','dueDate'],expenses:['title','date','amount'],bank:['title','date','amount'],bookings:['clientName','location','agent']};
@@ -158,6 +159,7 @@ export async function isEmployee(email){
 }
 export async function staff(email,password){
  const account=await request('/staff',{action:'login',email,password});
+ await clearCopy();
  await remember(account.token);
  return employeeSession(account);
 }
@@ -171,7 +173,7 @@ function employeeSession(account){
  let ended=false;
  async function exit(){
   if(ended)return;ended=true;
-  document.documentElement.style.visibility='hidden';await forget(account.token);location.replace(location.pathname);
+  document.documentElement.style.visibility='hidden';await Promise.all([forget(account.token),clearCopy('staff-'+account.id)]);location.replace(location.pathname);
  }
  const send=async p=>{
   try{return await request('/staff',p,auth)}
@@ -235,5 +237,5 @@ function employeeSession(account){
  async function blacklist(root){
   try{records(root,'blacklist',permissions.blacklist,send,await send({action:'view',section:'blacklist'}))}catch(e){error(root,e)}
  }
- return {id:account.id,permissions,can,configure,start,send,blacklist,logout:async()=>{await forget(account.token);try{await send({action:'logout'})}finally{await exit()}}};
+ return {id:account.id,permissions,can,configure,start,send,blacklist,logout:async()=>{await Promise.all([forget(account.token),clearCopy('staff-'+account.id)]);try{await send({action:'logout'})}finally{await exit()}}};
 }

@@ -1,11 +1,11 @@
-// Only handle navigation to the admin page. Never cache API responses, login
-// sessions, records or an old version of the dashboard.
-self.addEventListener('fetch', event => {
-  const request = event.request;
-  const url = new URL(request.url);
-  if (request.mode !== 'navigate' || request.method !== 'GET' ||
-      url.origin !== self.location.origin || url.pathname !== '/admin.html') return;
-  event.respondWith(fetch(request, {cache:'no-store'}).catch(() => new Response(`<!doctype html>
+// Cache only a static, read-only viewer. Never cache Admin or API responses.
+const viewer='/admin-offline.html',cacheName='iris-view-1';
+async function offlinePage(){
+  try{
+    const cached=await (await caches.open(cacheName)).match(viewer);
+    if(cached)return cached;
+  }catch{}
+  return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Black Iris Cars</title>
@@ -14,10 +14,29 @@ self.addEventListener('fetch', event => {
 <p>Reconnect to load your latest records. Saved phone reminders continue in the cloud.</p>
 <a href="/admin.html">Try again</a></main>
 <script>window.addEventListener('online',()=>location.reload())</script></body></html>`,
-    {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})));
+    {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+}
+self.addEventListener('fetch',event=>{
+  const request=event.request,url=new URL(request.url);
+  if(request.mode!=='navigate'||request.method!=='GET'||
+     url.origin!==self.location.origin||url.pathname!=='/admin.html')return;
+  if(url.searchParams.get('offline')==='1'){
+    event.respondWith(offlinePage());return;
+  }
+  event.respondWith((async()=>{
+    try{
+      const res=await fetch(request,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+      if(res.ok||res.status<500)return res;
+    }catch{}
+    return offlinePage();
+  })());
 });
-
-self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const page=await fetch(viewer,{cache:'no-store'});
+  if(!page.ok)throw Error('Offline viewer unavailable');
+  await (await caches.open(cacheName)).put(viewer,page);
+  await self.skipWaiting();
+})()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', event => {

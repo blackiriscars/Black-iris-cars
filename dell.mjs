@@ -48,6 +48,13 @@ function snapshot(ref,rows){
 }
 export function connect(auth,url){
   const listeners=new Set();
+  let observer;
+  function notify(){
+    if(observer&&revision!==null){
+      try{observer(rows,revision)}catch{console.warn('Offline copy unavailable')}
+    }
+  }
+  function observeCopy(fn){observer=fn;notify()}
   let rows=new Map(), revision=null, pending, timer;
   async function request(path,body){
     if(auth.staff)return auth.staff({action:path.slice(1),...body});
@@ -82,7 +89,7 @@ export function connect(auth,url){
       copy.set(path,fields);
     }
     rows=copy;revision=data.revision;
-    listeners.forEach(publish);
+    listeners.forEach(publish);notify();
   }
   function refresh(){
     if(!pending)pending=(async()=>{
@@ -95,7 +102,7 @@ export function connect(auth,url){
     if(revision!==null)publish(l);
     else refresh().catch(l.fail);
     if(!timer)timer=setInterval(()=>{
-      if(!document.hidden)refresh().catch(()=>{});
+      if(!document.hidden)refresh().then(()=>window.dispatchEvent(new Event('iris-sync-ok')),()=>window.dispatchEvent(new Event('iris-sync-failed')));
     },15000);
     return ()=>{listeners.delete(l);if(!listeners.size){clearInterval(timer);timer=null}};
   }
@@ -129,7 +136,7 @@ export function connect(auth,url){
     }
     return result;
   }
-  return {watch,transact,refresh,read:ref=>snapshot(ref,rows)};
+  return {watch,transact,refresh,observeCopy,read:ref=>snapshot(ref,rows)};
 }
 export function onSnapshot(ref,...callbacks){
   if(typeof callbacks[0]!=='function')callbacks.shift();
