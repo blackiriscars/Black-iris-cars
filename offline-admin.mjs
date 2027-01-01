@@ -1,6 +1,6 @@
 // Loaded only by the cached copy of the real Admin shell.
 import {readOnlyDatabase} from './dell.mjs?v=roles6';
-import {offlineEmployee} from './access.mjs?v=10';
+import {offlineEmployee} from './access.mjs?v=11';
 export const ownerUid = 'ruEXfn8iWaRTEqIVvRf5yeGU2jf1';
 export const auth={currentUser:null};
 const marker='iris-offline-active-v1';
@@ -69,3 +69,34 @@ function prevent(event){
 }
 document.addEventListener('click',event=>{if(event.target.closest(blocked))prevent(event)},true);
 document.addEventListener('submit',event=>{if(event.target.method!=='dialog')prevent(event)},true);
+
+// A Dell outage need not produce a browser "online" event. Keep the current
+// view usable while a separate page checks for a live authenticated response.
+let probe,deadline,next;
+function finish(){
+ clearTimeout(deadline);
+ probe?.remove();probe=null;
+ clearTimeout(next);
+ next=setTimeout(reconnect,15000);
+}
+function reconnect(){
+ if(probe||document.hidden||!navigator.onLine||readKey()!==key)return;
+ probe=document.createElement('iframe');
+ probe.hidden=true;
+ probe.title='Admin connection check';
+ probe.src='./admin-reconnect.html';
+ deadline=setTimeout(finish,35000);
+ document.body.append(probe);
+}
+window.addEventListener('message',event=>{
+ if(!probe||event.origin!==location.origin||event.source!==probe.contentWindow)return;
+ if(event.data==='iris-ready'&&readKey()===key&&!document.hidden){
+  // Avoid a reload loop if the revision service works but full records fail.
+  try{sessionStorage.setItem('iris-reconnect-time',String(Date.now()))}catch{}
+  retry();
+ }else if(event.data==='iris-unavailable')finish();
+});
+let delay=15000;
+try{delay=Math.max(delay,Math.min(120000,120000+Number(sessionStorage.getItem('iris-reconnect-time'))-Date.now()))}catch{}
+next=setTimeout(reconnect,delay);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconnect()});

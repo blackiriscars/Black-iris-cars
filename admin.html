@@ -46,20 +46,34 @@
             const marker='iris-offline-active-v1';
             const read=()=>{try{return localStorage.getItem(marker)}catch{return null}};
             let key=window.irisOffline||new URLSearchParams(location.search).has('open')?null:read();
-            function stop(){clearTimeout(timer);key=null}
+            function stop(){key=null}
+            function temporary(error){
+                return error.status>=500||error.status===408||
+                    (!error.status&&['TypeError','TimeoutError','NetworkError','AbortError'].includes(error.name))||
+                    error.code==='auth/network-request-failed';
+            }
+            // Only retry startup reads, never saves or explicit sign-ins.
+            async function load(request){
+                for(let attempt=0;;attempt++){
+                    try{return await request()}
+                    catch(error){
+                        if(!temporary(error)||attempt>=2||navigator.onLine===false||
+                           error.name==='TimeoutError'||key!==read())throw error;
+                        await new Promise(resolve=>setTimeout(resolve,attempt?1500:500));
+                        if(key!==read())throw error;
+                    }
+                }
+            }
             function fallback(error){
                 const allowed=key && key===read() &&
                     document.getElementById('login-screen')?.classList.contains('restoring');
                 stop();
                 if(!allowed)return false;
-                if(error && !(error.status>=500 || error.status===408 ||
-                    (!error.status && ['TypeError','TimeoutError','NetworkError','AbortError'].includes(error.name)) ||
-                    error.code==='auth/network-request-failed'))return false;
+                if(!error||!temporary(error))return false;
                 location.replace('./admin.html?offline=1');
                 return true;
             }
-            const timer=setTimeout(()=>fallback(),6000);
-            return {stop,fallback,expect(prefix){if(!key?.startsWith(prefix))stop()}};
+            return {stop,fallback,load,expect(prefix){if(!key?.startsWith(prefix))stop()}};
         })();
         // Keep a retry available if a network outage prevents the modules loading.
         setTimeout(()=>{
@@ -71,11 +85,11 @@
             retry.textContent='Retry connection';
             retry.onclick=()=>location.reload();
             status.replaceChildren(retry);
+            screen.classList.add('waiting');
             status.hidden=false;
-            screen.classList.remove('restoring');
         },20000);
     </script>
-    <script type="module" async>if(!window.irisOffline)import('./admin-start.mjs?v=5')</script>
+    <script type="module" async>if(!window.irisOffline)import('./admin-start.mjs?v=6')</script>
     <script defer src="pricing.js?v=fleet3"></script>
     <link rel="stylesheet" href="./admin-base.css?v=1">
     <link media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -113,8 +127,8 @@
     </style>
     <link rel="stylesheet" href="./access.css?v=3">
     <style>
-        #login-screen.restoring > div { display:none }
-        #login-screen.restoring::after {content:"";width:28px;height:28px;border-radius:50%;border:3px solid #ffffff40;border-top-color:white;animation:iris-spin .8s linear infinite}
+        #login-screen.restoring:not(.waiting) > div { display:none }
+        #login-screen.restoring:not(.waiting)::after {content:"";width:28px;height:28px;border-radius:50%;border:3px solid #ffffff40;border-top-color:white;animation:iris-spin .8s linear infinite}
         @keyframes iris-spin {to{transform:rotate(360deg)}}
     </style>
 </head>
@@ -968,8 +982,8 @@
     <script type="module">
         const offline=window.irisOffline;
         const [sessionModule,loginModule]=await Promise.all(offline
-            ? [import('./offline-admin.mjs?v=1'),{}]
-            : [import('./admin-start.mjs?v=5'),import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js')]);
+            ? [import('./offline-admin.mjs?v=2'),{}]
+            : [import('./admin-start.mjs?v=6'),import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js')]).catch(error=>{savedStartup.fallback(error);throw error});
         const {auth,db,standalone,ownerUid,firebaseConfig,initialRecords}=sessionModule;
         let employee=sessionModule.employee;
         const useStaff=session=>{sessionModule.useStaff(session);employee=session};
@@ -1042,7 +1056,7 @@
                     return;
                 }
                 root.textContent='Loading…';
-                import('./access.mjs?v=10').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=11').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1149,7 +1163,7 @@
             const site=new URLSearchParams(location.search).get('open');
             if(site==='facture'||site==='contracts')return openDocument(null,site);
             try {
-                await db.refresh();
+                await savedStartup.load(()=>db.refresh());
                 savedStartup.stop();
                 if(auth.currentUser)return;
                 currentUser={uid:session.id};
@@ -1195,8 +1209,8 @@
             savedStartup.expect(user?'owner:':'staff-');
             if(!user&&!currentUser){
                 try{
-                    const access=await import('./access.mjs?v=10');
-                    const session=await access.restoreStaff();
+                    const access=await import('./access.mjs?v=11');
+                    const session=await savedStartup.load(()=>access.restoreStaff());
                     if(auth.currentUser||employee)return;
                     if(session){
                         savedStartup.expect('staff-'+session.id+':');
@@ -1230,7 +1244,7 @@
                 if (currentUser?.uid === user.uid) return;
                 try {
                     await selectCopy('owner');
-                    await initialRecords(user);
+                    await savedStartup.load(()=>initialRecords(user));
                     savedStartup.stop();
                 } catch(error) {
                     if(auth.currentUser!==user)return;
@@ -1278,7 +1292,7 @@
             const email=document.getElementById('email').value.trim();
             const password=document.getElementById('password').value;
             login(loginForm.querySelector('[type="submit"]'),async()=>{
-                const access=await import('./access.mjs?v=10');
+                const access=await import('./access.mjs?v=11');
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
                 await enterEmployee(await access.staff(email,password));
             });
@@ -2802,7 +2816,7 @@
                 const note=document.createElement('small');
                 note.id='bookingAuthor';
                 document.getElementById('modalContract').after(note);
-                import('./access.mjs?v=10').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+                import('./access.mjs?v=11').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
             }
 
 

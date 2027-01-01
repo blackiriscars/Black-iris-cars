@@ -28,7 +28,7 @@ export {auth, db, standalone, employee, ownerUid, firebaseConfig};
 export function useStaff(session){employee=session}
 let first;
 const target=new URLSearchParams(location.search).get('open');
-if(!['facture','contracts'].includes(target) && auth.authStateReady){
+if(location.pathname.endsWith('/admin.html') && !['facture','contracts'].includes(target) && auth.authStateReady){
   auth.authStateReady().then(()=>{
     const user=auth.currentUser;
     if(user?.uid===ownerUid && !employee) initialRecords(user).catch(()=>{});
@@ -38,5 +38,9 @@ if(!['facture','contracts'].includes(target) && auth.authStateReady){
 export function initialRecords(user){
   if(user!==auth.currentUser || user?.uid!==ownerUid || employee) return Promise.reject(Error('Account changed'));
   if(first?.user!==user) first={user,load:db.refresh()};
-  return first.load;
+  const current=first;
+  return current.load.catch(error=>{
+    if(first===current)first=undefined;
+    throw error;
+  });
 }

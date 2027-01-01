@@ -76,7 +76,7 @@ function team(root,send,members){
   }catch(err){error(root,err)}
  };
 }
-function records(root,key,rights,send,result){
+function records(root,key,rights,send,result,ownerView=false){
  const allowed=op=>rights.includes(op),black=key==='blacklist';
  const info={blacklist:'Search before accepting a rental. A match is a warning only.',bookings:'Client details and rental dates',planning:'Rental dates by vehicle',today:'Rentals covering today',billing:'Invoice numbers, dates and client names',contracts:'Contract references and status',finance:'All-time totals in DH'};
  root.innerHTML=bar(sections[key],info[key]||'Records from the Dell',btn('Refresh','refresh')+(allowed('add')?btn(black?'Add person':'Add record','add','primary'):''))+'<input class="biSearch" type="search" aria-label="Search" placeholder="'+(black?'Search name or CIN…':'Search…')+'"><p role="alert"></p><p class="biCount" role="status"></p><div class="biList"></div>';
@@ -91,14 +91,14 @@ function records(root,key,rights,send,result){
   root.querySelector('.biCount').textContent=black&&q?(matches.some(v=>norm(v.name)===q||(cin&&norm(v.cin||'')===cin))?'Found on Black List':matches.length?matches.length+' matches':'No match on Black List'):matches.length+' '+(matches.length===1?'record':'records');
   list.innerHTML=matches.map(v=>{
    const i=rows.indexOf(v);
-   const detail=black?'<div translate="no"><strong>'+esc(v.name)+'</strong>'+(v.cin?'<details><summary style="cursor:pointer">CIN · •••'+esc(v.cin.slice(-2))+'</summary><b dir="ltr">'+esc(v.cin)+'</b></details>':'')+'</div>':'<div class="biDetails">'+Object.entries(v).filter(([k,x])=>k!=='id'&&x!=='').map(([k,x])=>'<div><small>'+esc(label(k))+'</small><b>'+esc(typeof x==='boolean'?x?'Yes':'No':String(x).replace(/(\d)T(\d)/,'$1 $2'))+'</b></div>').join('')+'</div>';
+   const detail=black?'<div translate="no"><strong>'+esc(v.name)+'</strong>'+(v.cin?ownerView?'<div dir="ltr">CIN · <b>'+esc(v.cin)+'</b></div>':'<details><summary style="cursor:pointer">CIN · •••'+esc(v.cin.slice(-2))+'</summary><b dir="ltr">'+esc(v.cin)+'</b></details>':'')+'</div>':'<div class="biDetails">'+Object.entries(v).filter(([k,x])=>k!=='id'&&x!=='').map(([k,x])=>'<div><small>'+esc(label(k))+'</small><b>'+esc(typeof x==='boolean'?x?'Yes':'No':String(x).replace(/(\d)T(\d)/,'$1 $2'))+'</b></div>').join('')+'</div>';
    return '<article>'+detail+'<div class="biActions">'+(allowed('edit')?btn('Edit','edit'+i):'')+(allowed('delete')?btn('Remove','delete'+i,'danger'):'')+'</div></article>';
   }).join('');
  };
  search.oninput=draw;draw();
  const update=async payload=>{
   const fresh=await send({...payload,section:key,revision:result.revision});
-  if(root.isConnected&&root.contains(search))records(root,key,rights,send,fresh);
+  if(root.isConnected&&root.contains(search))records(root,key,rights,send,fresh,ownerView);
  };
  root.onclick=async e=>{
   const op=e.target.closest('[data-act]')?.dataset.act;if(!op)return;
@@ -124,7 +124,7 @@ export async function owner(root,key,getToken){
  const send=async p=>request('/team',p,'Bearer '+await getToken());
  try{
   if(key==='team')team(root,send,(await send({action:'team'})).members);
-  else records(root,key,['view','add','edit','delete'],send,await send({action:'view',section:key}));
+  else records(root,key,['view','add','edit','delete'],send,await send({action:'view',section:key}),true);
  }catch(e){error(root,e);root.firstChild?.nodeType===3&&root.firstChild.remove()}
 }
 export async function creator(id,user,note){

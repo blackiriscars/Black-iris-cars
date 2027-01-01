@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Admin connection check</title>
+<script type="module">
+// Check the same account and API used by Admin, independent of the read-only view.
+// Report only reachability. Never send records or credentials to the parent.
+async function connected(){
+ const {auth,ownerUid}=await import('./admin-start.mjs?v=6');
+ await auth.authStateReady();
+ const account=localStorage.getItem('iris-offline-active-v1')?.split(':')[0];
+ if(account==='owner'){
+  if(auth.currentUser?.uid!==ownerUid)return false;
+  const response=await fetch('https://iris-admin.blackiris-gps.workers.dev/revision',{
+   headers:{Authorization:'Bearer '+await auth.currentUser.getIdToken()},
+   credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)
+  });
+  return response.ok&&Number.isSafeInteger((await response.json()).revision);
+ }
+ if(!account?.startsWith('staff-')||auth.currentUser)return false;
+ const {restoreStaff}=await import('./access.mjs?v=11');
+ const session=await restoreStaff();
+ return !!session&&account==='staff-'+session.id;
+}
+if(parent!==window&&parent.origin===location.origin){
+ const ok=await connected().catch(()=>false);
+ parent.postMessage(ok?'iris-ready':'iris-unavailable',location.origin);
+}
+</script>

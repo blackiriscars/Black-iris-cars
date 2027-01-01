@@ -1,9 +1,9 @@
 // Public shell and its static dependencies only. Records live in IndexedDB.
-const viewer='/admin.html',cacheName='iris-shell-1';
+const viewer='/admin.html',cacheName='iris-shell-2';
 const files=[
  '/pricing.js?v=fleet3','/admin-base.css?v=1','/admin-tools.css?v=4','/access.css?v=3',
- '/offline-admin.mjs?v=1','/admin-tools.js?v=staff10','/money.mjs?v=1','/dell.mjs?v=roles6',
- '/task-completion.mjs?v=4','/access.mjs?v=10','/languages.mjs?v=9',
+ '/offline-admin.mjs?v=2','/admin-tools.js?v=staff10','/money.mjs?v=1','/dell.mjs?v=roles6',
+ '/task-completion.mjs?v=4','/access.mjs?v=11','/languages.mjs?v=9',
  '/staff-login.mjs?v=3','/offline-store.mjs?v=2'
 ];
 const styles=[
@@ -64,17 +64,21 @@ self.addEventListener('fetch',event=>{
     event.respondWith(offlinePage());return;
   }
   event.respondWith((async()=>{
-    try{
-      const res=await fetch(request,{cache:'no-store',signal:AbortSignal.timeout(6000)});
-      if(res.ok||res.status<500)return res;
-    }catch{}
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        const res=await fetch(request.clone?request.clone():request,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+        if(res.ok||res.status<500)return res;
+      }catch(error){
+        if(error?.name==='TimeoutError'||self.navigator?.onLine===false)break;
+      }
+    }
     return offlinePage();
   })());
 });
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const page=await fetch(viewer,{cache:'no-store'});
   if(!page.ok)throw Error('Offline viewer unavailable');
-  if(!(await page.clone().text()).includes('window.irisOffline='))throw Error('Admin update pending');
+  if(!(await page.clone().text()).includes('offline-admin.mjs?v=2'))throw Error('Admin update pending');
   const cache=await caches.open(cacheName);
   await Promise.all(files.map(async path=>{
     const res=await fetch(path,{cache:'no-store'});
@@ -88,6 +92,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
 self.addEventListener('activate', event => event.waitUntil((async()=>{
   await self.clients.claim();
   await caches.delete('iris-view-1');
+  await caches.delete('iris-shell-1');
 })()));
 
 self.addEventListener('push', event => {
