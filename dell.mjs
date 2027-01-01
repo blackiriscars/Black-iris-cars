@@ -67,7 +67,7 @@ export function connect(auth,url){
     });
     if(user!==auth.currentUser)throw Error('Account changed.');
     if(res.status===409)throw Error('Records changed on another device. Reopen the record and try again.');
-    if(!res.ok)throw Error('Dell unavailable. Check the connection and reload.');
+    if(!res.ok)throw Object.assign(Error('Dell unavailable. Check the connection and reload.'),{status:res.status});
     return res.json();
   }
   function publish(l){

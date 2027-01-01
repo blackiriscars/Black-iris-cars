@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {connect} from './dell.mjs?v=roles4';
+import {connect} from './dell.mjs?v=roles5';
 import {completeTask} from './task-completion.mjs';
 
 function fixture(overrides={}){

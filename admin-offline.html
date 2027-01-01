@@ -63,6 +63,10 @@ function show(saved){
 }
 $('#search').oninput=()=>{limit=60;render()};$('#more').onclick=()=>{limit+=60;render()};
 window.addEventListener('storage',e=>{if(e.key===marker||!e.key)clear()});
+// A refresh should retry live Admin, even after an automatic fallback.
+if(location.search==='?offline=1'||location.pathname.endsWith('/admin-offline.html')){
+ try{history.replaceState(null,'','./admin.html')}catch{}
+}
 window.addEventListener('pageshow',e=>{if(e.persisted)location.replace('./admin.html')});
 window.addEventListener('online',()=>location.replace('./admin.html'));
 try{

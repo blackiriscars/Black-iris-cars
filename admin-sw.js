@@ -25,7 +25,7 @@ self.addEventListener('fetch',event=>{
   }
   event.respondWith((async()=>{
     try{
-      const res=await fetch(request,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+      const res=await fetch(request,{cache:'no-store',signal:AbortSignal.timeout(6000)});
       if(res.ok||res.status<500)return res;
     }catch{}
     return offlinePage();
