@@ -1,10 +1,11 @@
 // Public shell and its static dependencies only. Records live in IndexedDB.
-const viewer='/admin.html',cacheName='iris-shell-2';
+const viewer='/admin.html',cacheName='iris-shell-3';
 const files=[
- '/pricing.js?v=fleet3','/admin-base.css?v=1','/admin-tools.css?v=4','/access.css?v=3',
- '/offline-admin.mjs?v=2','/admin-tools.js?v=staff10','/money.mjs?v=1','/dell.mjs?v=roles6',
- '/task-completion.mjs?v=4','/access.mjs?v=11','/languages.mjs?v=9',
- '/staff-login.mjs?v=3','/offline-store.mjs?v=2'
+ '/comparison.mjs?v=1',
+ '/pricing.js?v=fleet3','/admin-base.css?v=1','/admin-tools.css?v=5','/access.css?v=3',
+ '/offline-admin.mjs?v=3','/admin-tools.js?v=staff11','/money.mjs?v=1','/dell.mjs?v=roles6',
+ '/task-completion.mjs?v=4','/access.mjs?v=12','/languages.mjs?v=10',
+ '/staff-login.mjs?v=4','/offline-store.mjs?v=3'
 ];
 const styles=[
  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css',
@@ -78,7 +79,7 @@ self.addEventListener('fetch',event=>{
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const page=await fetch(viewer,{cache:'no-store'});
   if(!page.ok)throw Error('Offline viewer unavailable');
-  if(!(await page.clone().text()).includes('offline-admin.mjs?v=2'))throw Error('Admin update pending');
+  if(!(await page.clone().text()).includes('offline-admin.mjs?v=3'))throw Error('Admin update pending');
   const cache=await caches.open(cacheName);
   await Promise.all(files.map(async path=>{
     const res=await fetch(path,{cache:'no-store'});
@@ -92,7 +93,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
 self.addEventListener('activate', event => event.waitUntil((async()=>{
   await self.clients.claim();
   await caches.delete('iris-view-1');
-  await caches.delete('iris-shell-1');
+  await caches.delete('iris-shell-2');
 })()));
 
 self.addEventListener('push', event => {

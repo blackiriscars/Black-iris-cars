@@ -1,6 +1,6 @@
 // Persist only the current staff sign-in. Permissions always come from the Dell.
 // Conditional deletion prevents a stale tab from clearing a newer sign-in.
-import {clearCopy} from './offline-store.mjs?v=2';
+import {clearCopy} from './offline-store.mjs?v=3';
 function stored(change) {
   return new Promise((resolve,reject)=>{
     const open=indexedDB.open('iris-staff',1);

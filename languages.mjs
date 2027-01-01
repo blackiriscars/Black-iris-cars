@@ -9,6 +9,22 @@ Finance & Reports|Finances et rapports|المالية والتقارير
 Fleet|Parc automobile|الأسطول
 My vehicles|Mes véhicules|سياراتي
 Compare vehicles|Comparer les véhicules|مقارنة السيارات
+Compare|Comparer|مقارنة
+Cash received|Montant encaissé|المبلغ المحصّل
+Revenue|Chiffre d’affaires|الإيرادات
+Balance due|Reste à payer|المبلغ المتبقي
+Rental days|Jours de location|أيام الكراء
+Occupancy|Taux d’occupation|نسبة الإشغال
+Unused days|Jours sans location|أيام بدون كراء
+Daily rate|Tarif journalier|السعر اليومي
+Future bookings|Réservations à venir|الحجوزات القادمة
+Period|Période|الفترة
+Month|Mois|الشهر
+In service since|En service depuis le|في الخدمة منذ
+Your cars|Vos véhicules|سياراتك
+Tap a car to see its bookings.|Touchez un véhicule pour voir ses réservations.|اضغط على السيارة لعرض حجوزاتها.
+How totals are calculated|Mode de calcul|طريقة الحساب
+Revenue includes the full rental price and extras, grouped by pickup date. Rental days count distinct calendar days, including partial days and future bookings. Rental days, occupancy and unused days start on the later of the period start and the vehicle’s first day in service. A dash means the vehicle was not yet in service.|Le chiffre d’affaires inclut la location et les suppléments, selon la date de départ. Les jours de location sont comptés une seule fois, y compris les journées partielles et les réservations à venir. Le décompte des jours et le taux d’occupation commencent au début de la période ou à la mise en service si elle est plus récente. Un tiret indique que le véhicule n’était pas encore en service.|تشمل الإيرادات ثمن الكراء والإضافات حسب تاريخ الانطلاق. يُحسب كل يوم مرة واحدة، بما في ذلك الأيام الجزئية والحجوزات القادمة. يبدأ احتساب الأيام ونسبة الإشغال من بداية الفترة أو تاريخ دخول السيارة إلى الخدمة، أيهما أحدث. تعني الشرطة أن السيارة لم تدخل الخدمة بعد.
 Tasks & alerts|Tâches et alertes|المهام والتنبيهات
 Office expenses|Dépenses du bureau|مصاريف المكتب
 Bank transfers|Virements bancaires|التحويلات البنكية
@@ -182,6 +198,8 @@ const months='Jan Feb Mar Apr May Jun Jul Aug Sept Oct Nov Dec'.split(' ');
 const weekdays='Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.split(' ');
 function planningText(s,lang){
  const fr=lang==='fr';
+ const bookings=s.match(/^(\d+) bookings?$/);
+ if(bookings)return bookings[1]+(fr?(bookings[1]==='1'?' réservation':' réservations'):' حجوزات');
  const unavailable=s.match(/^Unavailable · (\d+)$/);
  if(unavailable)return (fr?'Indisponibles':'غير متاحة')+' · '+unavailable[1];
  const trip=s.match(/^(Pickup|Return) (.+)$/);

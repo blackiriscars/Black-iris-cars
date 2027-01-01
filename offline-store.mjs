@@ -11,7 +11,7 @@ export function dashboardRows(rows,rights,day){
   let keys;
   if(type==='admin_bookings'){
    if(can('bookings'))keys='clientName contractNumber start end location agent price amountReceived returned actualEnd vehicle carName extraAmount restPaid restPaidAt';
-   else if(can('planning')||(can('today')&&row.start?.slice(0,10)<=day&&row.end?.slice(0,10)>=day))
+   else if(can('planning')||can('compare')||(can('today')&&row.start?.slice(0,10)<=day&&row.end?.slice(0,10)>=day))
     keys='start end returned actualEnd vehicle carName';
   }else if(type==='service_memos'){
    if(can('service'))keys='description dueDate until status type recurrence cost vehicle vehicleName';

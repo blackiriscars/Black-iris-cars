@@ -1,3 +1,4 @@
+import {moneyMetrics, usage, serviceDates, firstPlates, wwNumbers, normalizeWW, saveProfile} from "./comparison.mjs?v=1";
 import {
   doc,
   collection,
@@ -73,6 +74,7 @@ const shortNames = [
 const originalIds = models.map((_, i) => "iris" + i);
 let cars = [...originalIds],
   additions = new Map(),
+  temporary = new Map(),
   removed = new Set();
 // The complete directory resolves history. Pickers and planning use the working fleet.
 const activeCars = () => cars.filter((id) => !removed.has(id));
@@ -144,7 +146,7 @@ const vehicleLabel = (id, fallback = "") =>
   '<span class="plateLabel"><b>' +
   esc(name(id) || fallback || "Unassigned") +
   "</b></span>";
-const numbers = (value) => String(value || "").match(/\d{5}/g) || [];
+const numbers = (value) => String(value || "").match(/(?<!\d)\d{5}(?!\d)/g) || [];
 const serial = (p) => p.split("-")[0];
 const normalizePlate = (text) =>
   String(text || "")
@@ -232,6 +234,7 @@ function vehicleParts(b) {
   const id = identify(b);
   if (id) return [carLabel(id), plate(id)];
   const text = String(b.carName || "").trim();
+  if (wwNumbers(text).length) return [text, ""];
   const plateText = text.match(
     /\d{5}(?:[\s_-]*[A-Za-z\u0621-\u064A][\s_-]*\d{1,3})?/,
   );
@@ -249,12 +252,22 @@ function identify(b) {
   const text = String(b.carName || "")
     .trim()
     .toLowerCase();
+  const ww = wwNumbers(text);
+  if (ww.length) {
+    // Keep an explicit assignment. Do not guess from a model, colour or
+    // fragment of an unlinked temporary number.
+    if (cars.includes(b.vehicle)) return b.vehicle;
+    if (ww.length !== 1 || numbers(text).length) return "";
+    const linked = cars.filter(id => temporary.get(id) === ww[0]);
+    return linked.length === 1 ? linked[0] : "";
+  }
+  const codes = numbers(text);
   const hits = cars.filter((id) => {
     const p = plate(id);
     if (!p) return false;
     const code = serial(p);
     return /^\d{5}$/.test(code)
-      ? text.includes(code)
+      ? codes.includes(code)
       : compact(text).includes(compact(p));
   });
   if (hits.length === 1) return hits[0];
@@ -263,7 +276,7 @@ function identify(b) {
   const matches = cars.filter((id) => legacyModel(id).toLowerCase() === text);
   return matches.length === 1
     ? matches[0]
-    : numbers(text).length
+    : codes.length
       ? ""
       : legacyId(text);
 }
@@ -275,6 +288,7 @@ function matchesBooking(b, query) {
     b.clientName,
     b.contractNumber,
     b.carName,
+    temporary.get(id),
     name(id),
     legacyModel(id),
     b.agent,
@@ -337,7 +351,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     checkDates = false,
     pickup = "",
     dropoff = "",
-    metric = "Revenue",
+    metric = moneyMetrics[0],
+    starts = new Map(),
     lastEdit = "",
     editingVersion = "",
     ready = false,
@@ -1035,7 +1050,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
   // be compared immediately. Keep unknown plates separate from model IDs.
   function reportId(b) {
     const id = identify(b);
-    if (id || plates.length) return id;
+    if (id || plates.length || wwNumbers(b.carName).length) return id;
     const codes = numbers(b.carName);
     return codes.length === 1 ? "history-" + codes[0] : "";
   }
@@ -1064,87 +1079,45 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
           start,
           new Date(+period.slice(0, 4), +period.slice(5), 0).getDate(),
         );
-    const length = Math.max(1, (ms(until) - ms(start)) / DAY);
-    const groupFor = (id) => ({
-      id,
-      rentals: [],
-      maintenance: 0,
-      other: 0,
-      used: new Set(),
-    });
-    const groups = new Map(cars.map((id) => [id, groupFor(id)]));
+    const groupFor = id => ({id, rentals:[], intervals:[]});
+    const groups = new Map(cars.map(id => [id,groupFor(id)]));
     for (const b of source()) {
       const code = reportId(b);
       if (!code) continue;
-      if (!groups.has(code)) groups.set(code, groupFor(code));
+      if (!groups.has(code)) groups.set(code,groupFor(code));
       const car = groups.get(code);
       if (include(b.start)) car.rentals.push(b);
-      const end = endOf(b);
-      for (
-        let d = b.start.slice(0, 10) > start ? b.start.slice(0, 10) : start;
-        d < until && d + "T00:00" < end;
-        d = shift(d, 1)
-      )
-        car.used.add(d);
-    }
-    for (const t of tasks()) {
-      const car = groups.get(linked(t, t.description));
-      if (car && t.status === "done" && include(t.dueDate))
-        car.maintenance += Number(t.cost) || 0;
-    }
-    for (const e of state().expenses) {
-      const car = groups.get(linked(e, e.title));
-      if (car && include(e.date)) car.other += Number(e.amount) || 0;
+      car.intervals.push([b.start,endOf(b)]);
     }
     const withHistory = groups.size > cars.length;
-    return [...groups.values()]
-      .filter(
-        (car) =>
-          (!removed.has(car.id) && (!withHistory || plate(car.id))) ||
-          car.rentals.length ||
-          car.used.size ||
-          car.other ||
-          car.maintenance,
-      )
-      .map(({ id, rentals, used, maintenance, other }) => {
-        const revenue = sum(rentals, total),
-          balance = sum(rentals, due),
-          costs = other + maintenance;
-        return {
-          id,
-          rentals,
-          values: {
-            Revenue: revenue,
-            "Cash received": sum(rentals, (b) =>
-              b.restPaid ? total(b) : Number(b.amountReceived || 0),
-            ),
-            "Balance due": balance,
-            Profit: revenue - costs,
-            Expenses: costs,
-            Maintenance: maintenance,
-            Bookings: rentals.length,
-            "Rental days": used.size,
-            Occupancy: Math.round((100 * used.size) / length),
-            "Unused days": length - used.size,
-            "Daily rate": revenue / Math.max(1, sum(rentals, days)),
-            "Future bookings": sum(
-              rentals.filter((b) => !returned(b) && b.start > now()),
-              total,
-            ),
-          },
-        };
-      });
+    return [...groups.values()].flatMap(({id,rentals,intervals}) => {
+      const daysInPeriod = usage(start,until,starts.get(id),intervals);
+      if ((removed.has(id) || (withHistory && !plate(id))) &&
+          !rentals.length && !daysInPeriod["Rental days"]) return [];
+      const revenue = sum(rentals,total);
+      return [{
+        id, rentals,
+        values: {
+          "Cash received": sum(rentals,b => b.restPaid ? total(b) : Number(b.amountReceived || 0)),
+          Revenue: revenue,
+          "Balance due": sum(rentals,due),
+          Bookings: rentals.length,
+          ...daysInPeriod,
+          "Daily rate": revenue / Math.max(1,sum(rentals,days)),
+          "Future bookings": sum(rentals.filter(b => !returned(b) && b.start > now()),total),
+        },
+      }];
+    });
   }
   const displayMetric = (k, n) =>
-    k === "Occupancy"
+    n === null ? "&mdash;" : k === "Occupancy"
       ? n + "%"
       : ["Rental days", "Unused days", "Bookings"].includes(k)
         ? String(n)
         : money(n);
   function compare() {
-    if (!window.historyReady()) return waiting();
-    if (!synced() || !loaded.has("expenses")) return waiting();
-    const list = stats().sort((a, b) => b.values[metric] - a.values[metric]);
+    if (!window.requireHistory("bookingHistory") || !loaded.has("vehicles") || !loaded.has("bookings")) return waiting();
+    const list = stats().sort((a,b) => (b.values[metric] ?? -1) - (a.values[metric] ?? -1));
     if (!list.length)
       return (
         '<p class="quiet">No vehicle records in this month.</p>' +
@@ -1157,7 +1130,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     const choices = Object.keys(list[0]?.values || {})
       .map(
         (k) =>
-          "<option " + (k === metric ? "selected" : "") + ">" + k + "</option>",
+          '<option value="' + k + '" ' + (k === metric ? "selected" : "") + ">" + k + "</option>",
       )
       .join("");
     const missed = source().filter(
@@ -1209,23 +1182,17 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
             "notice",
           )
         : "") +
-      '<p class="quiet">Tap a car to see its bookings and costs.</p><div class="irisPanel comparison">' +
+      '<p class="quiet">Tap a car to see its bookings.</p><div class="irisPanel comparison">' +
       chart +
       "</div>" +
-      '<details class="setup"><summary>How totals are calculated</summary>Revenue includes the full rental price and extras, grouped by pickup date. Profit subtracts linked expenses and completed maintenance. Record each cost once. Rental days count distinct calendar days in the period, including partial days and future bookings.</details>'
+      '<details class="setup"><summary>How totals are calculated</summary>Revenue includes the full rental price and extras, grouped by pickup date. Rental days count distinct calendar days, including partial days and future bookings. Rental days, occupancy and unused days start on the later of the period start and the vehicle’s first day in service. A dash means the vehicle was not yet in service.</details>'
     );
   }
   function breakdown(id) {
     const result = stats().find((car) => car.id === id);
     if (!result) return;
     const { rentals, values } = result;
-    const rows = [
-      "Revenue",
-      "Cash received",
-      "Balance due",
-      "Expenses",
-      "Profit",
-    ]
+    const rows = moneyMetrics
       .map(
         (k) =>
           "<div><span>" + k + "</span><b>" + money(values[k]) + "</b></div>",
@@ -1259,11 +1226,97 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     );
   }
 
+  const canEditProfile = () => !window.irisAllowed && !window.irisOffline;
+  const profile = id => ({date:starts.get(id) || "", ww:temporary.get(id) || ""});
+  const wwField = (value = "", list = "") =>
+    '<label><span>First plate (WW)</span> <small>(optional)</small>' +
+    '<input name="ww" placeholder="999999WW" maxlength="18" autocapitalize="characters" autocomplete="off" ' +
+    (list ? 'list="' + list + '" ' : '') + 'value="' + esc(value) + '"></label>';
+  const startField = (value = "") =>
+    '<label><span>In service since</span> <small>(optional)</small>' +
+    '<input type="date" name="inServiceSince" min="1900-01-01" max="9999-12-31" value="' + esc(value) + '"></label>';
+  function profileControl(id) {
+    const {date,ww} = profile(id);
+    const text = (date
+      ? '<span>In service since</span> <bdi>' + date.split("-").reverse().join("/") + '</bdi>'
+      : '') + (date && ww ? ' · ' : '') + (ww ? '<bdi>' + esc(ww) + '</bdi>' : '');
+    if (!canEditProfile()) return text ? '<small class="fleetSince">' + text + '</small>' : "";
+    return '<button type="button" class="fleetSince" data-do="editProfile" data-id="' +
+      esc(id) + '"><i class="fas fa-pen" aria-hidden="true"></i> ' +
+      (text || '<span>Set start date and WW plate</span>') + '</button>';
+  }
+  function editProfile(id) {
+    if (!canEditProfile() || !activeCars().includes(id) || vehicleIssue) return;
+    const previous = profile(id);
+    window.loadSectionData("bookingHistory");
+    detail(name(id), '<form id="vehicleProfile">' + startField(previous.date) +
+      '<p class="quiet">Only affects rental days, occupancy and unused days in Compare. Leave blank to use the full period.</p>' +
+      wwField(previous.ww,"unlinkedWW") + '<datalist id="unlinkedWW"></datalist>' +
+      '<p class="quiet">Links old bookings to this car without changing the original records.</p>' +
+      '<output aria-live="polite"></output>' +
+      '<p role="alert" class="unpaid"></p><div>' +
+      (previous.date ? '<button type="button" class="irisBtn">Clear date</button>' : "") +
+      '<button type="submit" class="irisBtn primary">Save</button></div></form>');
+    const form = $("vehicleProfile");
+    const input = form.elements.inServiceSince;
+    const ww = form.elements.ww;
+    const preview = form.querySelector("output");
+    function updateMatches() {
+      if (!form.isConnected || !window.requireHistory("bookingHistory")) return;
+      const counts = new Map();
+      for (const b of source()) {
+        const codes = wwNumbers(b.carName);
+        if (codes.length !== 1 || numbers(b.carName).length || cars.includes(b.vehicle)) continue;
+        counts.set(codes[0], (counts.get(codes[0]) || 0) + 1);
+      }
+      const taken = new Set(temporary.values());
+      $("unlinkedWW").replaceChildren(...[...counts].filter(([code]) => !taken.has(code))
+        .map(([code,n]) => new Option(n === 1 ? "1 booking" : n+" bookings",code)));
+      previewWW();
+    }
+    function previewWW() {
+      preview.textContent = "";
+      let value;
+      try { value = normalizeWW(ww.value); } catch { return; }
+      if (!value || !window.requireHistory("bookingHistory")) return;
+      const count = source().filter(b => {
+        const ids = wwNumbers(b.carName);
+        return ids.length === 1 && ids[0] === value && !numbers(b.carName).length &&
+          (!cars.includes(b.vehicle) || b.vehicle === id);
+      }).length;
+      preview.textContent = count === 1 ? "1 matching booking" : count + " matching bookings";
+    }
+    ww.oninput = previewWW;
+    form.updateMatches = updateMatches;
+    updateMatches();
+    const save = form.querySelector('[type="submit"]');
+    if (previous.date) form.querySelector('[type="button"]').onclick = () => {input.value = ""};
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (save.disabled || !canEditProfile()) return;
+      const date = input.value;
+      const number = ww.value;
+      save.disabled = true;
+      try {
+        await runTransaction(db, async tx => {
+          if (vehicleIssue || !activeCars().includes(id))
+            throw Error("Vehicle changed. Reopen My vehicles.");
+          saveProfile(tx,vehicles,id,previous,date,number);
+        });
+        if (form.isConnected) $("irisDialog").close();
+      } catch (error) {
+        form.querySelector('[role="alert"]').textContent = error.message;
+      } finally {
+        save.disabled = false;
+      }
+    };
+  }
   function garage() {
     return (
       '<form id="newVehicle" class="irisPanel"><h3>Add a car</h3>' +
       '<label>Car name<input required maxlength="45" placeholder="e.g. clio" autocapitalize="off" name="label"></label>' +
       '<label>Plate number<input required maxlength="24" placeholder="12345-T-1" autocapitalize="characters" name="plate"></label>' +
+      (canEditProfile() ? startField() + wwField() : "") +
       '<button class="irisBtn primary" type="submit">＋ Add car</button><p role="status" id="vehicleStatus"></p></form>' +
       '<section class="irisPanel carList"><h3>Your cars</h3><div id="garageList"></div></section>'
     );
@@ -1278,7 +1331,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     const rows = activeCars().map(
       (id) =>
         '<div><i class="fas fa-car"></i>' +
-        vehicleLabel(id) +
+        '<div class="vehicleIdentity">' + vehicleLabel(id) + profileControl(id) + '</div>' +
         '<button type="button" class="removeCar" data-do="deleteVehicle" data-id="' +
         esc(id) +
         '" aria-label="Delete ' +
@@ -1337,6 +1390,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       const hasHistory = removalCheck(id);
       if (name(id) !== title)
         throw Error("This car changed. Check the plate and try again.");
+      if (!hasHistory && (starts.has(id) || temporary.has(id)))
+        saveProfile(tx,vehicles,id,profile(id),"","");
       // The original roster is one verified list. Exclude just the selected
       // ID, leaving all the other plate mappings and old records untouched.
       if (builtIn) {
@@ -1361,7 +1416,12 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       $("vehicleStatus").className = "paid";
     }
   }
-  async function insertVehicle(id, record, initial = false) {
+  function newDetails(tx,id,since,ww) {
+    if (!since && !ww) return;
+    const old = profile(id);
+    saveProfile(tx,vehicles,id,old,since || old.date,ww || old.ww);
+  }
+  async function insertVehicle(id, record, initial = false, since = "", ww = "") {
     const ref = doc(vehicles, id);
     await runTransaction(db, async (tx) => {
       const existing = await tx.get(ref);
@@ -1376,6 +1436,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
           );
       }
       tx.set(ref, record);
+      newDetails(tx,id,since,ww);
     });
   }
   root.addEventListener("submit", async (e) => {
@@ -1386,6 +1447,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       status = $("vehicleStatus");
     if (btn.disabled) return;
     const data = new FormData(form),
+      since = data.get("inServiceSince") || "",
+      ww = (data.get("ww") || "").trim(),
       label = data.get("label").trim(),
       p = normalizePlate(data.get("plate"));
     btn.disabled = true;
@@ -1410,8 +1473,9 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
           if (!(await tx.get(ref)).exists())
             throw Error("This car is already in My vehicles.");
           tx.delete(ref);
+          newDetails(tx,previous,since,ww);
         });
-      } else await insertVehicle(id, { label, plate: p });
+      } else await insertVehicle(id, { label, plate: p }, false, since, ww);
       form.reset();
       status.textContent =
         (previous && originalIds.includes(previous)
@@ -1505,6 +1569,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       vehicles,
       async (snap) => {
         const current = ++revision;
+        const dates = serviceDates(snap.docs);
         const extra = new Map(),
           excluded = new Set();
         for (const entry of snap.docs) {
@@ -1531,6 +1596,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
         }
         if (session !== generation || revision !== current) return;
         for (const p of plates) extra.delete(customId(p));
+        starts = dates;
+        temporary = firstPlates(snap.docs);
         additions = extra;
         removed = excluded;
         vehicleIssue = "";
@@ -1587,6 +1654,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     },
     new: () => start(),
     breakdown,
+    editProfile,
     deleteVehicle,
     allTime: () => {
       period = "all";
@@ -1701,6 +1769,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     }),
   );
   async function update(section) {
+    if (section === "bookings" && $("irisDialog").open) $("vehicleProfile")?.updateMatches?.();
     if (section === "bookings" && !plates.length) {
       await recognizeRoster(source());
       if (plates.length) updateLists();
@@ -1751,6 +1820,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       unsubscribe?.();
       key = null;
       plates = [];
+      starts.clear();
+      temporary.clear();
       additions.clear();
       removed.clear();
       cars = [...originalIds];

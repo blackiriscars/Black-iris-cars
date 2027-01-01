@@ -862,6 +862,45 @@ body main > header {
   font-size: 15px;
   color: var(--teal);
 }
+#garageList .vehicleIdentity {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-top: 6px;
+}
+#garageList .fleetSince {
+  display: block;
+  text-align: start;
+  color: var(--teal);
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 550;
+  padding: 6px 0;
+}
+#garageList button.fleetSince { min-height: 38px; }
+#garageList button.fleetSince:hover { text-decoration: underline; }
+#garageList .fleetSince i { font-size: 11px; margin-inline-end: 3px; }
+#vehicleProfile { display: grid; gap: 8px; }
+#vehicleProfile label { color: var(--navy); font-weight: 600; font-size: 14px; }
+#newVehicle small, #vehicleProfile small { color: var(--slate); font-weight: 400; }
+#vehicleProfile input {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  border: 1px solid #b8cbd6;
+  border-radius: 10px;
+  padding: 10px 12px;
+  height: 48px;
+  margin-top: 6px;
+  font-weight: 400;
+  font-size: 16px;
+}
+#vehicleProfile .quiet { margin: 0 0 8px; line-height: 1.45; }
+#vehicleProfile output { color: var(--teal); font-size: 14px; font-weight: 600; }
+#vehicleProfile :is(output,p):empty { display: none; }
+#vehicleProfile > div { display: flex; gap: 10px; }
+#vehicleProfile .primary { flex: 1; }
+#vehicleProfile .primary:disabled { opacity: .6; }
 .comparison .bar {
   margin: 0;
   padding: 14px 0;

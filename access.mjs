@@ -1,6 +1,6 @@
-import {languages} from './languages.mjs?v=9';
-import {remember,forget,resume} from './staff-login.mjs?v=3';
-import {clearCopy} from './offline-store.mjs?v=2';
+import {languages} from './languages.mjs?v=10';
+import {remember,forget,resume} from './staff-login.mjs?v=4';
+import {clearCopy} from './offline-store.mjs?v=3';
 const endpoint='https://iris-admin.blackiris-gps.workers.dev';
 const sections={today:'Today',bookings:'Bookings',planning:'Planning',finance:'Finance & Reports',vehicles:'My vehicles',compare:'Compare vehicles',service:'Tasks & alerts',expenses:'Office expenses',bank:'Bank transfers',inventory:'Inventory',billing:'Facturation',contracts:'Contracts',blacklist:'Black List'};
 const formFields={blacklist:['name','cin'],service:['description','dueDate'],expenses:['title','date','amount'],bank:['title','date','amount'],bookings:['clientName','location','agent']};

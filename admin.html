@@ -38,7 +38,7 @@
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
     <link rel="modulepreload" href="./dell.mjs?v=roles6">
-    <link rel="modulepreload" href="./admin-tools.js?v=staff10">
+    <link rel="modulepreload" href="./admin-tools.js?v=staff11">
     <link rel="modulepreload" href="./money.mjs?v=1">
     <script>
         // Only a returning visit can fall back to the same device's saved view.
@@ -97,7 +97,7 @@
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
 
 
-                <link rel="stylesheet" href="./admin-tools.css?v=4">
+                <link rel="stylesheet" href="./admin-tools.css?v=5">
       
     <style>
 
@@ -982,7 +982,7 @@
     <script type="module">
         const offline=window.irisOffline;
         const [sessionModule,loginModule]=await Promise.all(offline
-            ? [import('./offline-admin.mjs?v=2'),{}]
+            ? [import('./offline-admin.mjs?v=3'),{}]
             : [import('./admin-start.mjs?v=6'),import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js')]).catch(error=>{savedStartup.fallback(error);throw error});
         const {auth,db,standalone,ownerUid,firebaseConfig,initialRecords}=sessionModule;
         let employee=sessionModule.employee;
@@ -991,10 +991,10 @@
         import { collection, setDoc, addDoc, onSnapshot, doc, deleteDoc, updateDoc, serverTimestamp, query, where, orderBy, getCountFromServer, getDocsFromServer, runTransaction, writeBatch } from "./dell.mjs?v=roles6";
 
         import {completeTask} from './task-completion.mjs?v=4';
-        import {install,styleReport} from './admin-tools.js?v=staff10'
+        import {install,styleReport} from './admin-tools.js?v=staff11'
         import {bookingAmounts, createLedger} from './money.mjs?v=1'
 
-        import {selectCopy,watchCopy,clearCopy,hasCopy} from './offline-store.mjs?v=2';
+        import {selectCopy,watchCopy,clearCopy,hasCopy} from './offline-store.mjs?v=3';
         let unreachable=false,copyFailed=false;
         function updateConnection(){
             if(offline)return;
@@ -1056,7 +1056,7 @@
                     return;
                 }
                 root.textContent='Loading…';
-                import('./access.mjs?v=11').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=12').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1069,9 +1069,9 @@
             }
             if (section==='finance') once('summary',loadSummary);
             if (['bookingHistory','compare','financeDetails','removal'].includes(section)) once('bookingHistory',loadBookingHistory);
-            if (['taskHistory','compare','removal'].includes(section)) once('taskHistory',loadTaskHistory);
+            if (['taskHistory','removal'].includes(section)) once('taskHistory',loadTaskHistory);
             if (['financeDetails','bank'].includes(section)) once('bank',loadTransfers);
-            if (['financeDetails','expenses','compare','removal'].includes(section)) once('expenses',loadExpenses);
+            if (['financeDetails','expenses','removal'].includes(section)) once('expenses',loadExpenses);
             if (['fleet','add-car'].includes(section)) once('fleet',loadCars);
         };
         window.requireHistory = key => {
@@ -1209,7 +1209,7 @@
             savedStartup.expect(user?'owner:':'staff-');
             if(!user&&!currentUser){
                 try{
-                    const access=await import('./access.mjs?v=11');
+                    const access=await import('./access.mjs?v=12');
                     const session=await savedStartup.load(()=>access.restoreStaff());
                     if(auth.currentUser||employee)return;
                     if(session){
@@ -1226,7 +1226,7 @@
                     showLoginError('Could not check your sign-in. Check the Dell connection and reopen Admin.');
                 }
             }
-            if(user?.uid===ownerUid)import('./staff-login.mjs?v=3').then(m=>m.forget()).catch(()=>{});
+            if(user?.uid===ownerUid)import('./staff-login.mjs?v=4').then(m=>m.forget()).catch(()=>{});
             loginForm.hidden = !!user && user.uid === ownerUid;
             const loginScreen = document.getElementById('login-screen');
             loginScreen.classList.toggle('restoring',!!user && user.uid===ownerUid);
@@ -1292,7 +1292,7 @@
             const email=document.getElementById('email').value.trim();
             const password=document.getElementById('password').value;
             login(loginForm.querySelector('[type="submit"]'),async()=>{
-                const access=await import('./access.mjs?v=11');
+                const access=await import('./access.mjs?v=12');
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
                 await enterEmployee(await access.staff(email,password));
             });
@@ -2816,7 +2816,7 @@
                 const note=document.createElement('small');
                 note.id='bookingAuthor';
                 document.getElementById('modalContract').after(note);
-                import('./access.mjs?v=11').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+                import('./access.mjs?v=12').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
             }
 
 
