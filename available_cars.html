@@ -6,12 +6,12 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@100;200;300;400;500;600;700;800;900&display=swap">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Available Cars | Black Iris Cars</title>
+    <title data-i18n="title-cars">Available Cars | Black Iris Cars</title>
     <meta name="description" content="View our full fleet of available rental cars in Morocco.">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="data.js?v=shared5"></script>
+    <script defer src="data.js?v=public6"></script>
 
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-2Y2MG9ZZ46"></script>
     <script>
@@ -132,44 +132,44 @@
                         <span id="price-value" class="text-lg font-bold text-gray-800 mt-1 block">2000 DH</span> 
                     </div>
                     <div>
-                        <p class="text-sm font-semibold text-gray-700 mb-2">Transmission</p>
+                        <p class="text-sm font-semibold text-gray-700 mb-2" data-i18n="filter-gear">Transmission</p>
                         <div class="space-y-2" id="transmission-filters">
                             <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="transmission" value="Automatic" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="automatic">Automatic</span></label>
                             <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="transmission" value="Manual" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="manual">Manual</span></label>
                         </div>
                     </div>
                     <div>
-                        <p class="text-sm font-semibold text-gray-700 mb-2">Vehicle Type</p>
+                        <p class="text-sm font-semibold text-gray-700 mb-2" data-i18n="filter-type">Vehicle Type</p>
                         <div class="space-y-2" id="type-filters">
-                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="Sedan" class="rounded text-primary-dark ltr:mr-2"> Sedan</label>
-                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="Hatchback" class="rounded text-primary-dark ltr:mr-2"> Hatchback</label>
-                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="Coupe" class="rounded text-primary-dark ltr:mr-2"> Coupe</label>
-                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="SUV" class="rounded text-primary-dark ltr:mr-2"> SUV / Crossover</label>
-                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="Luxury SUV" class="rounded text-primary-dark ltr:mr-2"> Luxury SUV</label>
+                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="Sedan" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="vehicle-sedan">Sedan</span></label>
+                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="Hatchback" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="vehicle-hatchback">Hatchback</span></label>
+                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="Coupe" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="vehicle-coupe">Coupe</span></label>
+                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="SUV" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="vehicle-suv-filter">SUV / Crossover</span></label>
+                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="car-type" value="Luxury SUV" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="vehicle-luxury-suv">Luxury SUV</span></label>
                         </div>
                     </div>
                     <div>
-                        <p class="text-sm font-semibold text-gray-700 mb-2">Fuel Type</p>
+                        <p class="text-sm font-semibold text-gray-700 mb-2" data-i18n="filter-fuel">Fuel Type</p>
                         <div class="space-y-2" id="fuel-filters">
-                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="fuel" value="Diesel" class="rounded text-primary-dark ltr:mr-2"> Diesel</label>
-                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="fuel" value="Petrol" class="rounded text-primary-dark ltr:mr-2"> Essence</label>
-                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="fuel" value="Hybrid" class="rounded text-primary-dark ltr:mr-2"> Hybrid</label>
-                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="fuel" value="Electric" class="rounded text-primary-dark ltr:mr-2"> Electric</label>
+                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="fuel" value="Diesel" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="vehicle-diesel">Diesel</span></label>
+                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="fuel" value="Petrol" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="vehicle-essence">Essence</span></label>
+                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="fuel" value="Hybrid" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="vehicle-hybrid">Hybrid</span></label>
+                            <label class="flex items-center text-gray-600 ltr:justify-start"><input type="checkbox" name="fuel" value="Electric" class="rounded text-primary-dark ltr:mr-2"> <span data-i18n="vehicle-electric">Electric</span></label>
                         </div>
                     </div>
-                    <button type="button" id="apply-filters-btn" class="w-full accent-blue text-white font-semibold py-2 rounded-lg hover:accent-blue-dark transition shadow-md mt-4">Apply Filters</button>
+                    <button type="button" id="apply-filters-btn" class="w-full accent-blue text-white font-semibold py-2 rounded-lg hover:accent-blue-dark transition shadow-md mt-4" data-i18n="filter-apply">Apply Filters</button>
                 </form>
             </div>
 
             <div class="md:col-span-3 lg:col-span-4">
                 <div id="results-container">
                     <div class="col-span-full flex justify-between items-center bg-white p-3 rounded-lg shadow-sm border border-gray-100 mb-4">
-                        <p class="text-sm text-gray-600" id="car-count">Loading cars...</p> 
+                        <p class="text-sm text-gray-600" id="car-count" data-i18n="loading-cars">Loading cars...</p>
                     </div>
                 </div>
 
                 <div id="pagination-container" class="mt-8 text-center hidden">
-                    <button id="show-more-btn" class="accent-blue text-white font-semibold py-3 px-8 rounded-lg hover:accent-blue-dark transition shadow-md">
+                    <button id="show-more-btn" data-i18n="show-more" class="accent-blue text-white font-semibold py-3 px-8 rounded-lg hover:accent-blue-dark transition shadow-md">
                         Show More
                     </button>
                 </div>
@@ -182,7 +182,7 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-8 border-b border-gray-700 pb-8 mb-8">
                 <div>
                     <h3 class="text-2xl font-extrabold mb-4 text-gray-300">BLACK IRIS cars</h3>
-                    <p class="text-gray-400 text-sm">Your reliable partner for car rentals across Morocco.</p>
+                    <p class="text-gray-400 text-sm" data-i18n="footer-description">Your reliable partner for car rentals across Morocco.</p>
                 </div>
                 <div>
                     <h4 class="text-lg font-semibold mb-4" data-i18n="h4-nav">Quick Navigation</h4>
@@ -290,6 +290,7 @@
             currentLang = lang;
             updateAllSelectors('#language-selector, #language-selector-mobile', lang);
             const dictionary = translations[lang];
+            document.documentElement.lang = lang;
             document.querySelectorAll('[data-i18n]').forEach(element => {
                 const key = element.getAttribute('data-i18n');
                 if (dictionary[key] && typeof dictionary[key] === 'string') element.textContent = dictionary[key];
@@ -351,7 +352,7 @@
                 renderAllCars();
             } catch (error) {
                 console.error("Error:", error);
-                resultsContainer.innerHTML = `<div class="col-span-full text-center text-red-500 py-10">Error loading cars. Check internet connection.</div>`;
+                resultsContainer.innerHTML = `<div class="col-span-full text-center text-red-500 py-10">${getTranslation('fleet-error')}</div>`;
             }
         }
         
@@ -439,7 +440,7 @@
             if (filteredCars.length === 0) {
                 const msg = document.createElement('div');
                 msg.className = "col-span-full text-center py-10 text-gray-500";
-                msg.textContent = "No cars match filters.";
+                msg.textContent = getTranslation('filter-empty');
                 resultsContainer.appendChild(msg);
                 paginationContainer.classList.add('hidden');
                 return;
@@ -461,7 +462,7 @@
 
                 // 4. Formatting
                 const { price, symbol } = calculatePrice(baseDailyPrice);
-                const fuelLabel = publicFuel(car.fuel);
+                const fuelLabel = vehicleLabel(publicFuel(car.fuel), currentLang);
                 const carPriceString = `${symbol}${price}${currentCurrency === 'DH' ? ' DH' : ''}`;
                 
                 // 5. Total Price Display
@@ -470,9 +471,9 @@
                      const total = Math.round(baseDailyPrice * diffDays * 100) / 100;
                      const { price: totalPrice, symbol: totalSymbol } = calculatePrice(total);
                      const forLabel = getTranslation('for-text');
-                     const daysLabel = getTranslation('days-text');
+                     const duration = rentalDuration(diffDays, currentLang);
                      
-                     totalPriceHTML = `<div class="text-xs text-accent-blue font-bold bg-blue-50 px-2 py-1 rounded inline-block mt-2">Total: ${totalSymbol}${totalPrice} ${currentCurrency === 'DH' ? 'DH' : ''} ${forLabel} ${diffDays} ${daysLabel}</div>`;
+                     totalPriceHTML = `<div class="text-xs text-accent-blue font-bold bg-blue-50 px-2 py-1 rounded inline-block mt-2">${getTranslation('total-text')}: ${totalSymbol}${totalPrice} ${currentCurrency === 'DH' ? 'DH' : ''} ${forLabel} ${duration}</div>`;
                 }
 
                 const carCard = document.createElement('div');
@@ -482,7 +483,7 @@
                 carCard.innerHTML = `
                     <div class="px-6 pt-4 pb-0">
                         <span class="text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wide bg-gray-100 text-gray-600">
-                            ${car.type}
+                            ${vehicleLabel(car.type, currentLang)}
                         </span>
                     </div>
                     <div class="relative h-56 md:h-64 overflow-hidden mt-3">
@@ -496,22 +497,22 @@
                             <div class="grid grid-cols-2 gap-y-2 gap-x-4 text-sm text-gray-600 mb-4 mt-3">
                                 <div class="flex items-center"><i data-lucide="${car.transmission.toLowerCase() === 'automatic' ? 'zap' : 'gauge'}" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${getTranslation(car.transmission.toLowerCase())}</span></div>
                                 <div class="flex items-center"><i data-lucide="fuel" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${fuelLabel}</span></div>
-                                <div class="flex items-center"><i data-lucide="users" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${car.seats} Seats</span></div>
-                                <div class="flex items-center"><i data-lucide="snowflake" class="w-4 h-4 text-accent-blue mr-2"></i> <span>A/C</span></div>
+                                <div class="flex items-center"><i data-lucide="users" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${car.seats}${getTranslation('car-seats-label-spaced')}</span></div>
+                                <div class="flex items-center"><i data-lucide="snowflake" class="w-4 h-4 text-accent-blue mr-2"></i> <span>${getTranslation('modal-ac-label-short')}</span></div>
                             </div>
                         </div>
                         <div class="flex justify-between items-center border-t border-gray-100 pt-4 mt-auto">
                             <div class="flex flex-col">
-                                <span class="text-xs text-gray-400 font-medium uppercase">Daily Rate</span>
+                                <span class="text-xs text-gray-400 font-medium uppercase">${getTranslation('daily-rate')}</span>
                                 <span class="text-2xl font-extrabold text-primary-dark">${carPriceString}</span>
                             </div>
-                            <button class="accent-blue text-white font-semibold py-2 px-6 rounded-lg hover:accent-blue-dark transition duration-300 shadow-md text-sm book-btn"><span data-i18n="btn-book-now">Book Now</span></button>
+                            <button class="accent-blue text-white font-semibold py-2 px-6 rounded-lg hover:accent-blue-dark transition duration-300 shadow-md text-sm book-btn"><span data-i18n="btn-book-now">${getTranslation('btn-book-now')}</span></button>
                         </div>
                     </div>
                 `;
                 carCard.addEventListener('click', () => {
                     document.getElementById('modal-discount').innerHTML = badge;
-                    window.openModal(car.name, carPriceString, car.img, car.transmission, car.seats, fuelLabel, car.desc);
+                    window.openModal(car.name, carPriceString, car.img, getTranslation(car.transmission.toLowerCase()), car.seats, fuelLabel, car.desc);
                 });
                 resultsContainer.appendChild(carCard);
             });

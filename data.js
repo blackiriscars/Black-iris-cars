@@ -60,7 +60,7 @@ const translations = {
         'morocco-desc': 'Véhicules entretenus pour tous les terrains et climats marocains.', 'h2-testimonials': 'Ce que disent nos Clients',
         'h4-nav': 'Navigation Rapide', 'h4-contact': 'Contact & Réservation', 'call-text': '', 'whatsapp-text': 'WhatsApp',
         'address-text': '10 rue ouarzazat hassan rabat', 'copy-right': new Date().getFullYear() + ' BLACK IRIS cars. Tous droits réservés.',
-        'select-location': 'Sélectionnez un emplacement', 'manual': 'Manuelle', 'automatic': 'Automatique', 'btn-book-now': 'Réserver Maintenant',
+        'select-location': 'Sélectionnez un emplacement', 'manual': 'Manuelle', 'automatic': 'Automatique', 'btn-book-now': 'Réserver',
         'modal-ac-label-short': 'Climatisation', 'car-seats-label-spaced': ' Sièges', 
         'modal-p': 'Choisissez la méthode de contact:', 'btn-whatsapp': 'WhatsApp', 'btn-email': 'Email',
         'car-seats': '5 Sièges', 'car-seats-6': '6 Sièges',
@@ -137,6 +137,127 @@ const translations = {
     }
 };
 
+
+Object.assign(translations.en, {
+  "daily-rate": "Daily Rate",
+  "loading-cars": "Loading cars...",
+  "searching": "Searching...",
+  "show-more": "Show More",
+  "filter-gear": "Transmission",
+  "filter-type": "Vehicle Type",
+  "filter-fuel": "Fuel Type",
+  "filter-apply": "Apply Filters",
+  "filter-empty": "No cars match filters.",
+  "fleet-error": "Error loading cars. Check internet connection.",
+  "footer-description": "Your reliable partner for car rentals across Morocco.",
+  "title-home": "BLACK IRIS cars - Car Rental in Morocco",
+  "title-cars": "Available Cars | Black Iris Cars",
+  "review-1": "\"Rented from Casablanca airport. The process was smooth, and the car performed flawlessly. Excellent service!\"",
+  "review-2": "\"Friendly staff in Meknes, and the price was transparent—no hidden costs. Highly recommend.\"",
+  "review-3": "\"Needed a last-minute SUV in Tangier. The booking was confirmed instantly. The vehicle was clean and modern.\"",
+  "vehicle-sedan": "Sedan",
+  "vehicle-hatchback": "Hatchback",
+  "vehicle-coupe": "Coupe",
+  "vehicle-suv": "SUV",
+  "vehicle-crossover": "Crossover",
+  "vehicle-suv-filter": "SUV / Crossover",
+  "vehicle-luxury-suv": "Luxury SUV",
+  "vehicle-luxury": "Luxury",
+  "vehicle-sports": "Sports",
+  "vehicle-convertible": "Convertible",
+  "vehicle-van": "Van",
+  "vehicle-truck": "Truck",
+  "vehicle-car": "Car",
+  "vehicle-diesel": "Diesel",
+  "vehicle-essence": "Essence",
+  "vehicle-electric": "Electric",
+  "vehicle-hybrid": "Hybrid"
+});
+Object.assign(translations.fr, {
+  "daily-rate": "Tarif journalier",
+  "loading-cars": "Chargement des véhicules…",
+  "searching": "Recherche en cours…",
+  "show-more": "Voir plus",
+  "filter-gear": "Boîte de vitesses",
+  "filter-type": "Type de véhicule",
+  "filter-fuel": "Carburant",
+  "filter-apply": "Appliquer les filtres",
+  "filter-empty": "Aucun véhicule ne correspond à ces filtres.",
+  "fleet-error": "Impossible de charger les véhicules. Vérifiez votre connexion Internet.",
+  "footer-description": "Votre partenaire de confiance pour louer une voiture partout au Maroc.",
+  "title-home": "BLACK IRIS cars - Location de voitures au Maroc",
+  "title-cars": "Voitures disponibles | Black Iris Cars",
+  "review-1": "« J’ai loué une voiture à l’aéroport de Casablanca. Tout s’est bien passé et la voiture a fonctionné à merveille. Excellent service ! »",
+  "review-2": "« Personnel accueillant à Meknès et prix transparent, sans frais cachés. Je recommande vivement. »",
+  "review-3": "« Il me fallait un SUV à la dernière minute à Tanger. Ma réservation a été confirmée immédiatement. Le véhicule était propre et moderne. »",
+  "vehicle-sedan": "Berline",
+  "vehicle-hatchback": "Citadine à hayon",
+  "vehicle-coupe": "Coupé",
+  "vehicle-suv": "SUV",
+  "vehicle-crossover": "Crossover",
+  "vehicle-suv-filter": "SUV / Crossover",
+  "vehicle-luxury-suv": "SUV de luxe",
+  "vehicle-luxury": "Luxe",
+  "vehicle-sports": "Sport",
+  "vehicle-convertible": "Cabriolet",
+  "vehicle-van": "Monospace",
+  "vehicle-truck": "Camion",
+  "vehicle-car": "Voiture",
+  "vehicle-diesel": "Diesel",
+  "vehicle-essence": "Essence",
+  "vehicle-electric": "Électrique",
+  "vehicle-hybrid": "Hybride"
+});
+Object.assign(translations.ar, {
+  "daily-rate": "السعر اليومي",
+  "loading-cars": "جارٍ تحميل السيارات…",
+  "searching": "جارٍ البحث…",
+  "show-more": "عرض المزيد",
+  "filter-gear": "ناقل الحركة",
+  "filter-type": "نوع السيارة",
+  "filter-fuel": "نوع الوقود",
+  "filter-apply": "تطبيق الفلاتر",
+  "filter-empty": "لا توجد سيارات تطابق هذه الفلاتر.",
+  "fleet-error": "تعذر تحميل السيارات. تحقق من اتصالك بالإنترنت.",
+  "footer-description": "شريكك الموثوق لكراء السيارات في جميع أنحاء المغرب.",
+  "title-home": "BLACK IRIS cars - كراء السيارات في المغرب",
+  "title-cars": "السيارات المتاحة | Black Iris Cars",
+  "review-1": "«استأجرت سيارة من مطار الدار البيضاء. كانت الإجراءات سهلة والسيارة ممتازة. خدمة رائعة!»",
+  "review-2": "«فريق ودود في مكناس وسعر واضح بلا رسوم خفية. أنصح بهم بشدة.»",
+  "review-3": "«احتجت إلى سيارة رياضية متعددة الاستخدامات في آخر لحظة بطنجة. تأكد الحجز فورًا وكانت السيارة نظيفة وحديثة.»",
+  "vehicle-sedan": "سيدان",
+  "vehicle-hatchback": "هاتشباك",
+  "vehicle-coupe": "كوبيه",
+  "vehicle-suv": "سيارة رياضية متعددة الاستخدامات",
+  "vehicle-crossover": "كروس أوفر",
+  "vehicle-suv-filter": "سيارات SUV وكروس أوفر",
+  "vehicle-luxury-suv": "سيارة SUV فاخرة",
+  "vehicle-luxury": "فاخرة",
+  "vehicle-sports": "رياضية",
+  "vehicle-convertible": "مكشوفة",
+  "vehicle-van": "سيارة عائلية",
+  "vehicle-truck": "شاحنة",
+  "vehicle-car": "سيارة",
+  "vehicle-diesel": "ديزل",
+  "vehicle-essence": "بنزين",
+  "vehicle-electric": "كهربائية",
+  "vehicle-hybrid": "هجينة"
+});
+
+function rentalDuration(days,lang) {
+    if (lang === 'ar') {
+        if (days === 1) return 'يوم واحد';
+        if (days === 2) return 'يومين';
+        return days + (days % 100 >= 3 && days % 100 <= 10 ? ' أيام' : ' يومًا');
+    }
+    const unit = days === 1 ? (lang === 'fr' ? 'jour' : 'day') : translations[lang]['days-text'];
+    return days + ' ' + unit;
+}
+
+function vehicleLabel(value,lang) {
+    const key = 'vehicle-' + value.trim().toLowerCase().replace(/[ _]+/g, '-');
+    return translations[lang][key] || value;
+}
 
 // Use the option value for storage. Also recognize previously saved English labels.
 const pickupLabels = {

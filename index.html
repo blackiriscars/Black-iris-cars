@@ -6,7 +6,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@100;200;300;400;500;600;700;800;900&display=swap">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BLACK IRIS cars - Car Rental in Morocco</title>
+    <title data-i18n="title-home">BLACK IRIS cars - Car Rental in Morocco</title>
     <meta name="description" content="Rent a car in Morocco with Black Iris Cars. We offer premium cars for rental in Temara, Rabat, Casablanca, and all major cities and airports.">
     
     <meta property="og:type" content="website">
@@ -18,7 +18,7 @@
     <link rel="prefetch" href="available_cars.html">
 
     <script defer src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="data.js?v=shared5"></script>
+    <script defer src="data.js?v=public6"></script>
 
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-2Y2MG9ZZ46"></script>
     <script>
@@ -346,17 +346,17 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
                 <div class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-gray-500">
                     <i data-lucide="quote" class="w-8 h-8 text-gray-300 mb-3"></i>
-                    <p class="text-gray-700 italic mb-4">"Rented from Casablanca airport. The process was smooth, and the car performed flawlessly. Excellent service!"</p>
+                    <p class="text-gray-700 italic mb-4" data-i18n="review-1">"Rented from Casablanca airport. The process was smooth, and the car performed flawlessly. Excellent service!"</p>
                     <p class="font-semibold text-primary-dark">— Youssef H., Rabat</p>
                 </div>
                 <div class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-gray-500">
                     <i data-lucide="quote" class="w-8 h-8 text-gray-300 mb-3"></i>
-                    <p class="text-gray-700 italic mb-4">"Friendly staff in Meknes, and the price was transparent—no hidden costs. Highly recommend."</p>
+                    <p class="text-gray-700 italic mb-4" data-i18n="review-2">"Friendly staff in Meknes, and the price was transparent—no hidden costs. Highly recommend."</p>
                     <p class="font-semibold text-primary-dark">— Hino G., Meknes</p>
                 </div>
                 <div class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-gray-500">
                     <i data-lucide="quote" class="w-8 h-8 text-gray-300 mb-3"></i>
-                    <p class="text-gray-700 italic mb-4">"Needed a last-minute SUV in Tangier. The booking was confirmed instantly. The vehicle was clean and modern."</p>
+                    <p class="text-gray-700 italic mb-4" data-i18n="review-3">"Needed a last-minute SUV in Tangier. The booking was confirmed instantly. The vehicle was clean and modern."</p>
                     <p class="font-semibold text-primary-dark">— Amine B., UK</p>
                 </div>
             </div>
@@ -368,7 +368,7 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-8 border-b border-gray-700 pb-8 mb-8">
                 <div>
                     <h3 class="text-2xl font-extrabold mb-4 text-gray-300">BLACK IRIS cars</h3>
-                    <p class="text-gray-400 text-sm">Your reliable partner for car rentals across Morocco.</p>
+                    <p class="text-gray-400 text-sm" data-i18n="footer-description">Your reliable partner for car rentals across Morocco.</p>
                 </div>
                 <div>
                     <h4 class="text-lg font-semibold mb-4" data-i18n="h4-nav">Quick Navigation</h4>
@@ -508,6 +508,7 @@
                 currentLang = lang;
                 updateAllSelectors('#language-selector, #language-selector-mobile', lang);
                 const dictionary = translations[lang];
+                document.documentElement.lang = lang;
                 document.querySelectorAll('[data-i18n]').forEach(element => {
                     const key = element.getAttribute('data-i18n');
                     if (dictionary[key] && typeof dictionary[key] === 'string') element.textContent = dictionary[key];
@@ -553,7 +554,7 @@
                         
                         const transmissionText = getTranslation(car.transmission);
                         const { price, symbol } = calculatePrice(car.price);
-                        const fuelLabel = publicFuel(car.fuel);
+                        const fuelLabel = vehicleLabel(publicFuel(car.fuel), currentLang);
                         const carPriceString = `${symbol}${price}${currentCurrency === 'DH' ? ' DH' : ''}`;
 
                         // Hide 9th item on mobile
@@ -565,7 +566,7 @@
                         carCard.innerHTML = `
                             <div class="px-3 pt-3 pb-1">
                                 <span class="text-xs font-bold px-2 py-1 rounded-full uppercase tracking-wide bg-gray-100 text-gray-600">
-                                    ${car.type.replace('-', ' ')}
+                                    ${vehicleLabel(car.type.replace('-', ' '), currentLang)}
                                 </span>
                             </div>
                             <div class="relative h-48 min-[420px]:h-32 md:h-64 overflow-hidden"> 
@@ -583,10 +584,10 @@
                                 </div>
                                 <div class="flex justify-between items-center border-t border-gray-100 pt-2 mt-auto">
                                     <div class="flex flex-col">
-                                        <span class="text-xs text-gray-400 font-medium uppercase">Daily Rate</span>
+                                        <span class="text-xs text-gray-400 font-medium uppercase">${getTranslation('daily-rate')}</span>
                                         <span class="text-base font-extrabold text-primary-dark">${carPriceString}</span>
                                     </div>
-                                    <span class="accent-blue text-white font-semibold py-1 px-3 rounded-lg hover:accent-blue-dark transition shadow-md text-xs">Book Now</span>
+                                    <span class="accent-blue text-white font-semibold py-1 px-3 rounded-lg hover:accent-blue-dark transition shadow-md text-xs">${getTranslation('btn-book-now')}</span>
                                 </div>
                             </div>
                         `;
@@ -671,7 +672,7 @@
                 rentalForm.addEventListener('submit', function(event) {
                     event.preventDefault(); 
                     const btn = rentalForm.querySelector('button[type="submit"]');
-                    btn.innerHTML = '<span class="loader-sm"></span> Searching...';
+                    btn.innerHTML = '<span class="loader-sm"></span> ' + getTranslation('searching');
                     btn.disabled = true;
 
                     const location = document.getElementById('location').value;

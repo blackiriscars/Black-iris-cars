@@ -62,3 +62,22 @@ test('Visitors only read Cloudflare and recent public listings in their own brow
   await assert.rejects(page.publicCars(9),/Fleet unavailable/);
   assert.ok(requests.every(url=>url==='https://iris-fleet.blackiris-gps.workers.dev/cars'));
 });
+
+test('Public catalogue labels and rental durations use the chosen language',()=>{
+  const page={};
+  vm.runInNewContext(readFileSync('data.js','utf8')+';this.dict=translations',page);
+  for(const lang of ['fr','ar','en']){
+    for(const file of ['index.html','available_cars.html']){
+      const html=readFileSync(file,'utf8');
+      for(const [,key] of html.matchAll(/data-i18n="([a-z0-9-]+)"/g)){
+        if(key!=='modal-car-desc')assert.ok(page.dict[lang][key],lang+' '+key);
+      }
+      assert.match(html,/getTranslation\('daily-rate'\)/);
+      assert.match(html,/getTranslation\('btn-book-now'\)/);
+    }
+  }
+  assert.equal(page.vehicleLabel('Sedan','fr'),'Berline');
+  assert.equal(page.vehicleLabel('Diesel','ar'),'ديزل');
+  assert.equal(page.rentalDuration(1,'fr'),'1 jour');
+  assert.equal(page.rentalDuration(12,'ar'),'12 يومًا');
+});
