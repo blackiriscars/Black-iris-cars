@@ -866,7 +866,7 @@ body main > header {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-  padding-top: 6px;
+  padding: 4px 0;
 }
 #garageList .fleetSince {
   display: block;
@@ -875,11 +875,18 @@ body main > header {
   font-size: 13px;
   line-height: 1.45;
   font-weight: 550;
-  padding: 6px 0;
+  margin-top: 3px;
 }
-#garageList button.fleetSince { min-height: 38px; }
-#garageList button.fleetSince:hover { text-decoration: underline; }
-#garageList .fleetSince i { font-size: 11px; margin-inline-end: 3px; }
+#garageList .editCarProfile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: var(--teal);
+  border-radius: 10px;
+}
+#garageList .editCarProfile:hover { background: var(--mint); }
 #vehicleProfile { display: grid; gap: 8px; }
 #vehicleProfile label { color: var(--navy); font-weight: 600; font-size: 14px; }
 #newVehicle small, #vehicleProfile small { color: var(--slate); font-weight: 400; }

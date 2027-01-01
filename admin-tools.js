@@ -1235,15 +1235,19 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
   const startField = (value = "") =>
     '<label><span>In service since</span> <small>(optional)</small>' +
     '<input type="date" name="inServiceSince" min="1900-01-01" max="9999-12-31" value="' + esc(value) + '"></label>';
-  function profileControl(id) {
+  function profileSummary(id) {
     const {date,ww} = profile(id);
     const text = (date
       ? '<span>In service since</span> <bdi>' + date.split("-").reverse().join("/") + '</bdi>'
       : '') + (date && ww ? ' · ' : '') + (ww ? '<bdi>' + esc(ww) + '</bdi>' : '');
-    if (!canEditProfile()) return text ? '<small class="fleetSince">' + text + '</small>' : "";
-    return '<button type="button" class="fleetSince" data-do="editProfile" data-id="' +
-      esc(id) + '"><i class="fas fa-pen" aria-hidden="true"></i> ' +
-      (text || '<span>Set start date and WW plate</span>') + '</button>';
+    return text ? '<small class="fleetSince">' + text + '</small>' : "";
+  }
+  function profileControl(id) {
+    if (!canEditProfile()) return "";
+    return '<button type="button" class="editCarProfile" data-do="editProfile" data-id="' +
+      esc(id) + '" aria-label="Edit ' + esc(name(id)) + '" title="Edit vehicle">' +
+      '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">' +
+      '<path d="M15 5l4 4M3 21l5-1L21 7a2.83 2.83 0 0 0-4-4L4 16z"/></svg></button>';
   }
   function editProfile(id) {
     if (!canEditProfile() || !activeCars().includes(id) || vehicleIssue) return;
@@ -1331,7 +1335,8 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     const rows = activeCars().map(
       (id) =>
         '<div><i class="fas fa-car"></i>' +
-        '<div class="vehicleIdentity">' + vehicleLabel(id) + profileControl(id) + '</div>' +
+        '<div class="vehicleIdentity">' + vehicleLabel(id) + profileSummary(id) + '</div>' +
+        profileControl(id) +
         '<button type="button" class="removeCar" data-do="deleteVehicle" data-id="' +
         esc(id) +
         '" aria-label="Delete ' +
