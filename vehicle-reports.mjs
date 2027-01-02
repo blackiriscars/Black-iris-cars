@@ -49,30 +49,19 @@ export function showReport({mode,fleet,period,today,money,esc,detail,usage}){
   const date=(m,short=false)=>new Date(m+"-01T12:00:00Z").toLocaleDateString(locale,{month:short?"short":"long",year:short?"2-digit":"numeric",timeZone:"UTC"});
   const fmt=(k,v)=>v==null?"—":k==="occupancy"?Math.round(v*10)/10+"%":["used","count"].includes(k)?String(v):money(v);
   const select=(id,label,opts,active)=>'<label>'+label+'<select id="'+id+'">'+opts.map(([v,l])=>'<option value="'+esc(v)+'" '+(v===active?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>';
-  const months=[];
-  let earliest=offset(end,-35),latest=offset(end,12);
-  const floor=offset(end,-299),ceiling=offset(end,299);
-  for(const c of fleet)for(const b of c.trips){
-    const m=b.date.slice(0,7);
-    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m))continue;
-    if(m<floor||m>ceiling)continue;
-    if(m<earliest)earliest=m;
-    if(m>latest)latest=m;
-  }
+  const current=today.slice(0,7);
+  const initial=mode===0?offset(end,-11):mode===1?offset(end,-1):period==="all"?offset(end,-11):end;
+  const ranges={a:[initial,mode===1?initial:end],b:[end,end]};
   const monthFmt=new Intl.DateTimeFormat(locale,{month:'short',year:'numeric',timeZone:'UTC'});
-  for(let m=latest;m>=earliest&&months.length<600;m=offset(m,-1))months.push([m,monthFmt.format(new Date(m+'-01'))]);
-  const from=t("From","Du","من"),to=t("Through","Au","إلى");
+  const stampMonth=m=>monthFmt.format(new Date(m+'-01'));
   const pair=(a,b)=>'<div class="vrPair">'+a+b+'</div>';
-  const month=(id,label,value)=>select(id,label,months,value);
-  const range=(id,a,b)=>pair(month(id,from,a),month(id+"End",to,b));
+  const trigger=(id,label)=>'<div class="vrDateLabel">'+label+'<button type="button" class="vrDate" data-range="'+id+'" aria-expanded="false" aria-controls="vrCalendar"><span></span><i class="far fa-calendar" aria-hidden="true"></i></button></div>';
+  const dates=(mode===1?pair(trigger("a",t("First period","Première période","الفترة الأولى")),trigger("b",t("Second period","Deuxième période","الفترة الثانية"))):trigger("a",mode===0?t("12-month window","Période de 12 mois","فترة 12 شهراً"):t("Period","Période","الفترة")))+'<div id="vrCalendar" hidden></div>';
   const cars=select("reportCar",t("Vehicle","Véhicule","السيارة"),[["all",t("All vehicles","Tous les véhicules","كل السيارات")],...fleet.map((c,i)=>[i,c.name])]);
   const metric=select('reportMetric',t("Show","Afficher","المؤشر"),(mode===2?['monthly','occupancy','revenue','count','cash','rate','used','due']:keys).map(k=>[k,labels[k]]),mode===2?'monthly':'revenue');
 
-  const prev=t("First period","Première période","الفترة الأولى"),next=t("Second period","Deuxième période","الفترة الثانية");
-  const controls=mode===0?pair(cars,metric):
-    mode===1?cars+pair(month('a',prev,offset(end,-1)),month('b',next,end))+
-    '<label class="vrCheck"><input type="checkbox" id="sameCars">'+t("Only cars in service in both periods","Véhicules présents sur les deux périodes","السيارات المشتركة في الفترتين فقط")+'</label>':
-    metric+range('a',period==='all'?offset(end,-11):end,end);
+  const controls=mode===0?pair(cars,metric)+dates:mode===1?cars+dates+
+    '<label class="vrCheck"><input type="checkbox" id="sameCars">'+t("Only cars in service in both periods","Véhicules présents sur les deux périodes","السيارات المشتركة في الفترتين فقط")+'</label>':metric+dates;
   const style=`<style>
   #irisDialog:has(#vehicleAnalysis){width:min(95vw,740px);padding:0;max-height:92dvh;color:var(--navy);overflow:auto}
   #irisDialog:has(#vehicleAnalysis)>button{float:right;margin:12px 14px 0 0;min-height:34px;padding:6px 12px}
@@ -96,10 +85,28 @@ export function showReport({mode,fleet,period,today,money,esc,detail,usage}){
   .vrTrack i{display:block;height:100%;border-radius:6px}
   #vehicleAnalysis .vrActive{color:#086d66;font-weight:700}
   @media(max-width:500px){#irisDialog:has(#vehicleAnalysis)>.irisPanel{padding:14px}#irisDialog:has(#vehicleAnalysis) h3{font-size:16px}#vehicleAnalysis select{padding:9px 5px;font-size:13px}}
+  .vrDateLabel{font-size:12px;font-weight:600;color:var(--slate);min-width:0}
+  #vehicleAnalysis .vrDate{width:100%;margin-top:4px;display:flex;align-items:center;justify-content:space-between;gap:5px;border:1px solid #d3dfe8;padding:9px 11px;border-radius:10px;background:white;color:var(--navy);font-size:14px;min-height:44px;text-align:start}
+  .vrDate i{color:var(--teal)}
+  #vehicleAnalysis .vrDate[aria-expanded=true]{border-color:var(--teal);background:#effaf7}
+  #vrCalendar{padding:12px;border:1px solid #d7e5e8;background:white;border-radius:15px;box-shadow:0 6px 18px #183c560d}
+  #vrCalendar button{border-radius:9px;min-height:40px;font-weight:600;color:var(--navy);font-size:14px}
+  #vrCalendar button:hover{background:#eaf4f5}
+  .vrQuick{display:flex;flex-wrap:wrap;gap:6px}
+  #vrCalendar .vrQuick button,#vrCalendar [data-cancel]{padding:5px 9px;background:#eef5f6;color:var(--teal);font-size:12px;min-height:34px}
+  .vrMode{display:grid;grid-template-columns:1fr 1fr;background:#eef3f7;padding:3px;border-radius:11px;margin-top:12px}
+  #vrCalendar .vrMode button[aria-pressed=true]{background:white;color:var(--teal);box-shadow:0 1px 4px #132b4520}
+  .vrYear{display:flex;justify-content:space-between;align-items:center;font-size:18px;margin:9px 0}
+  #vrCalendar .vrYear button{font-size:25px;width:42px;line-height:1;background:#f5f8fa;color:var(--teal)}
+  .vrGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:12px}
+  #vrCalendar .vrGrid button{background:#f6f9fb}
+  #vrCalendar .vrGrid .vrBetween{color:var(--teal);background:#dbf1eb}
+  #vrCalendar .vrGrid button[aria-pressed=true]{background:var(--teal);color:white}
+  #vrCalendar .vrGrid button:hover{box-shadow:inset 0 0 0 1px var(--teal)}
+  #vrCalendar .vrRow small{flex:1}
+  @media(max-width:480px){.vrGrid{grid-template-columns:repeat(3,minmax(0,1fr))}#vehicleAnalysis .vrDate{font-size:13px;padding:8px}.vrQuick{gap:4px}#vrCalendar .vrQuick button{font-size:11px}}
   </style>`;
-  const extra=mode===0?month('last',t("12 months ending in","12 mois jusqu’à","آخر شهر في الرسم"),end):
-    mode===1?'<details id="longRange"><summary>'+t("Compare longer periods","Comparer plusieurs mois","مقارنة فترات أطول")+'</summary>'+pair(month('aEnd',t("First period ends","Fin de la première période","نهاية الأولى"),offset(end,-1)),month('bEnd',t("Second period ends","Fin de la deuxième période","نهاية الثانية"),end))+'</details>':'';
-  detail(titles[mode],style+'<div id="vehicleAnalysis" translate="no" dir="'+(lang==='ar'?'rtl':'ltr')+'">'+controls+(mode===1?extra:'')+'<div id="reportResult"></div>'+(mode===0?extra:'')+
+  detail(titles[mode],style+'<div id="vehicleAnalysis" translate="no" dir="'+(lang==='ar'?'rtl':'ltr')+'">'+controls+'<div id="reportResult"></div>'+
     '<details><summary>'+t("How to read this","Lire les résultats","طريقة الحساب")+'</summary>'+
     t("Money is grouped by pickup month. Only matched bookings count, including future bookings. Occupancy uses days in service. A missing start date counts the whole period. A dash means there is no basis for a calculation.",
     "Montants par mois de départ. Seules les réservations associées comptent, y compris les départs futurs. Occupation sur les jours en service. Sans date de début, la période entière compte. Un tiret indique une valeur non calculable.",
@@ -115,7 +122,7 @@ export function showReport({mode,fleet,period,today,money,esc,detail,usage}){
     const key=el("reportMetric")?.value;
     let list=mode===2||val("reportCar")==="all"?fleet:[fleet[+val("reportCar")]];
     if(mode===0){
-      const dates=Array.from({length:12},(_,i)=>offset(val("last"),i-11));
+      const dates=Array.from({length:12},(_,i)=>offset(ranges.a[1],i-11));
       const values=dates.map(m=>stats(list,m,m)[key]);
       const unit=key==='occupancy'?'%':['used','count'].includes(key)?'':'DH';
       out.innerHTML='<div class="vrPanel">'+row('<b>'+labels[key]+'</b>','<span id="vrDate"></span>')+'<strong id="vrValue" aria-live="polite"></strong></div><div id="vrPlot" dir="ltr"></div><small>'+t("Tap the line to see each month.","Touchez la courbe pour voir chaque mois.","المس الخط لعرض كل شهر.")+'</small>';
@@ -125,9 +132,7 @@ export function showReport({mode,fleet,period,today,money,esc,detail,usage}){
       });
       return;
     }
-    const a=val('a'),long=mode===1&&el('longRange').open;
-    const last=mode===2||long?val('aEnd'):a;
-    const b=mode===1?val('b'):a,stop=long?val('bEnd'):b;
+    const [a,last]=ranges.a,[b,stop]=ranges.b;
     if(last<a||stop<b){out.textContent=t('End month must follow the start month.','Vérifiez les dates de fin.','تحقق من تواريخ النهاية.');return}
     if(mode===1){
       const same=el('sameCars').checked;
@@ -156,7 +161,87 @@ export function showReport({mode,fleet,period,today,money,esc,detail,usage}){
       bar(v[key],max,i?'#66aba4':'#086d66')+'<small>'+v.cars+' '+(v.cars===1?t('car','véhicule','سيارة'):t('cars','véhicules','سيارات'))+' · '+labels.occupancy+' '+fmt('occupancy',v.occupancy)+' · '+v.count+' '+labels.count.toLowerCase()+'</small></div>').join('')||empty;
   }
   root.addEventListener('change',render);
-  el('longRange')?.addEventListener('toggle',render);
+  const calendar=el('vrCalendar');
+  let active='',year,rangeMode=false,first='';
+  const monthNames=new Intl.DateTimeFormat(locale,{month:'short',timeZone:'UTC'});
+  const buttons=[...root.querySelectorAll('[data-range]')];
+  function paintDates(){
+    for(const btn of buttons){
+      const id=btn.dataset.range,[a,b]=ranges[id];
+      const label=stampMonth(a)+(a===b?'':' – '+stampMonth(b));
+      btn.querySelector('span').textContent=label;
+      btn.setAttribute('aria-label',btn.parentNode.firstChild.textContent+' '+label);
+      btn.setAttribute('aria-expanded',String(active===id));
+    }
+  }
+  function closeDates(focus=true){
+    const btn=buttons.find(b=>b.dataset.range===active);
+    active='';first='';calendar.hidden=true;paintDates();
+    if(focus)btn?.focus({preventScroll:true});
+  }
+  function applyDates(a,b){
+    ranges[active]=[a,b];closeDates();render();
+  }
+  const action=(kind,value,label,opts='')=>'<button type="button" data-'+kind+'="'+value+'" '+opts+'>'+label+'</button>';
+  function drawDates(){
+    const [start,finish]=ranges[active];
+    const presets=[
+      ...(mode===0?[]:[['now',t("This month","Ce mois","هذا الشهر")],['previous',t("Last month","Mois dernier","الشهر الماضي")]]),
+      ['rolling',t("Last 12 months","12 derniers mois","آخر 12 شهراً")],
+      ['year',t("This year","Cette année","هذه السنة")],['past',t("Last year","Année passée","السنة الماضية")]
+    ];
+    const hint=mode===0?t("Select the last month","Choisissez le dernier mois","اختر آخر شهر"):
+      first?t("Select the end month","Choisissez le mois de fin","اختر شهر النهاية")+' · '+stampMonth(first):
+      rangeMode?t("Select the start month","Choisissez le mois de début","اختر شهر البداية"):t("Select a month","Choisissez un mois","اختر شهراً");
+    calendar.hidden=false;
+    calendar.innerHTML='<div class="vrQuick">'+presets.map(([k,l])=>action('preset',k,l)).join('')+'</div>'+
+      (mode===0?'':'<div class="vrMode">'+action('span','one',t('One month','Un mois','شهر واحد'),'aria-pressed="'+!rangeMode+'"')+action('span','many',t('Date range','Plusieurs mois','عدة أشهر'),'aria-pressed="'+rangeMode+'"')+'</div>')+
+      '<div class="vrYear" dir="ltr">'+action('year','-1','‹','aria-label="'+t('Previous year','Année précédente','السنة السابقة')+'"')+'<b>'+year+'</b>'+action('year','1','›','aria-label="'+t('Next year','Année suivante','السنة التالية')+'"')+'</div>'+
+      '<div class="vrGrid">'+Array.from({length:12},(_,i)=>{
+        const m=year+'-'+String(i+1).padStart(2,'0');
+        const edge=first?m===first:m===start||m===finish;
+        return action('month',m,monthNames.format(new Date(m+'-01')),'aria-label="'+esc(date(m))+'" aria-pressed="'+edge+'" class="'+(!first&&m>start&&m<finish?'vrBetween':'')+'"');
+      }).join('')+'</div><div class="vrRow"><small aria-live="polite">'+hint+'</small>'+action('cancel','1',t('Cancel','Annuler','إلغاء'))+'</div>';
+    paintDates();
+  }
+  root.addEventListener('click',e=>{
+    const btn=e.target.closest('button');
+    if(!btn){if(!calendar.contains(e.target))closeDates(false);return}
+    const d=btn.dataset;
+    if(d.range){
+      if(active===d.range)return closeDates();
+      active=d.range;first='';
+      const [a,b]=ranges[active];
+      year=+b.slice(0,4);rangeMode=mode!==0&&a!==b;
+      drawDates();return;
+    }
+    if(!active)return;
+    if(d.cancel)return closeDates();
+    if(d.year){
+      year=Math.min(9998,Math.max(1901,year+Number(d.year)));drawDates();
+      calendar.querySelector('[data-year="'+d.year+'"]').focus({preventScroll:true});return;
+    }
+    if(d.span){rangeMode=d.span==='many';first='';drawDates();calendar.querySelector('[data-span="'+d.span+'"]').focus({preventScroll:true});return}
+    if(d.preset){
+      const y=+current.slice(0,4)-(d.preset==='past'?1:0);
+      if(d.preset==='rolling')return applyDates(offset(current,-11),current);
+      if(['year','past'].includes(d.preset))return applyDates(y+'-01',y+'-12');
+      const m=d.preset==='previous'?offset(current,-1):current;
+      return applyDates(m,m);
+    }
+    if(d.month){
+      const m=d.month;
+      if(mode===0)return applyDates(offset(m,-11),m);
+      if(!rangeMode)return applyDates(m,m);
+      if(first)return applyDates(...[first,m].sort());
+      first=m;drawDates();calendar.querySelector('[data-month="'+m+'"]').focus({preventScroll:true});
+    }
+  });
+  root.addEventListener('keydown',e=>{
+    if(active&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDates()}
+  });
+  paintDates();
+
   render();
 }
 function change(k,x,y,fmt,t){

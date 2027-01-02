@@ -1721,7 +1721,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     vehicleReport: async mode => {
       $("vehicleMenu")?.removeAttribute("open");
       if (current !== "compare" || (window.irisAllowed && !window.irisAllowed("compare"))) return;
-      const module = await import("./vehicle-reports.mjs?v=2").catch(()=>null);
+      const module = await import("./vehicle-reports.mjs?v=3").catch(()=>null);
       if (!module) return alert(({fr:"Ouvrez ce rapport une fois en ligne.",ar:"افتح التقرير مرة واحدة مع الاتصال بالإنترنت."})[document.documentElement.lang] || "Open this report once while connected.");
       const {showReport} = module;
       if (current !== "compare" || $("irisDialog").open) return;
