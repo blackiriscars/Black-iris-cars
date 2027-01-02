@@ -24,3 +24,12 @@ test("Model averages use actual available car-days and prorated months",()=>{
   assert.equal(a.occupancy,200/44);
   assert.ok(Math.abs(a.monthly-300/(1+15/29))<1e-8);
 });
+
+import {scale} from "./vehicle-reports.mjs";
+test("Monthly graph has a finite scale including zeros, gaps and negative values",()=>{
+  for(const series of [[0,0],[null,null],[-105,4000],[2,10],[90000,45000]]){
+    const a=scale(series,"DH");
+    assert.ok(a.min<=Math.min(...series)&&a.max>=Math.max(...series)&&a.step>0);
+  }
+  assert.deepEqual(scale([22,89],"%"),{min:0,max:100,step:25});
+});

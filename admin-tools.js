@@ -1122,12 +1122,22 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       : ["Rental days", "Unused days", "Bookings"].includes(k)
         ? String(n)
         : money(n);
+  document.addEventListener("click",e=>{
+    const menu=root.querySelector("#vehicleMenu[open]");
+    if(menu&&!menu.contains(e.target))menu.open=false;
+  });
+  root.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&$("vehicleMenu")?.open){
+      $("vehicleMenu").open=false;
+      $("vehicleMenu").querySelector("summary").focus();
+    }
+  });
   function reportsMenu() {
     const [title,...items] = ({
       fr:["Analyses","Évolution mensuelle","Comparer deux périodes","Par modèle"],
       ar:["التحليلات","التطور الشهري","مقارنة فترتين","حسب الطراز"]
     })[document.documentElement.lang] || ["Reports","Monthly history","Compare periods","By model"];
-    return '<details class="setup"><summary>'+title+'</summary><div style="display:grid;gap:6px;padding-top:8px">'+
+    return '<details class="setup" id="vehicleMenu" style="position:relative;margin:0;padding:0 10px;background:var(--teal)"><summary style="white-space:nowrap;color:white;display:flex;gap:7px;align-items:center;min-height:38px;padding:6px 0"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M1 1V15H15M3 11L7 6L10 8L15 2"/></svg>'+title+'</summary><div style="position:absolute;right:0;top:calc(100% + 7px);z-index:25;background:white;box-shadow:0 8px 28px #14283e26;border-radius:14px;padding:8px;width:min(240px,80vw);display:grid;gap:5px">'+
       items.map((label,i)=>buttons("vehicleReport",label,String(i))).join("")+'</div></details>';
   }
   function compare() {
@@ -1197,7 +1207,6 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
             "notice",
           )
         : "") +
-      reportsMenu() +
       '<p class="quiet">Tap a car to see its bookings.</p><div class="irisPanel comparison">' +
       chart +
       "</div>" +
@@ -1683,7 +1692,11 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       compare,
       alerts,
     };
-    root.innerHTML = "<h2>" + labels[current] + "</h2>" + parts[current]();
+    const heading="<h2>"+labels[current]+"</h2>";
+    const content=parts[current]();
+    root.innerHTML=(current==="compare" && content.includes('id="metric"')
+      ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:16px"><h2 style="margin:0;font-size:clamp(17px,5vw,24px)">'+labels[current]+'</h2>'+reportsMenu()+'</div>'
+      : heading)+content;
     if (current === "garage") showCars();
     if ($("planCar")) $("planCar").value = planCar;
   }
@@ -1706,8 +1719,9 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     new: () => start(),
     breakdown,
     vehicleReport: async mode => {
+      $("vehicleMenu")?.removeAttribute("open");
       if (current !== "compare" || (window.irisAllowed && !window.irisAllowed("compare"))) return;
-      const module = await import("./vehicle-reports.mjs?v=1").catch(()=>null);
+      const module = await import("./vehicle-reports.mjs?v=2").catch(()=>null);
       if (!module) return alert(({fr:"Ouvrez ce rapport une fois en ligne.",ar:"افتح التقرير مرة واحدة مع الاتصال بالإنترنت."})[document.documentElement.lang] || "Open this report once while connected.");
       const {showReport} = module;
       if (current !== "compare" || $("irisDialog").open) return;
