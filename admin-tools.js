@@ -1059,6 +1059,19 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
   }
   const reportName = (id) =>
     id.startsWith("history-") ? id.slice(8) : name(id);
+  function bookingGroups(include) {
+    const groupFor = id => ({id, rentals:[], intervals:[]});
+    const groups = new Map(cars.map(id => [id,groupFor(id)]));
+    for (const b of source()) {
+      const code = reportId(b);
+      if (!code) continue;
+      if (!groups.has(code)) groups.set(code,groupFor(code));
+      const car = groups.get(code);
+      if (!include || include(b.start)) car.rentals.push(b);
+      car.intervals.push([b.start,endOf(b)]);
+    }
+    return groups;
+  }
   function stats() {
     const all = period === "all";
     const include = (d) => all || d.startsWith(period);
@@ -1082,16 +1095,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
           start,
           new Date(+period.slice(0, 4), +period.slice(5), 0).getDate(),
         );
-    const groupFor = id => ({id, rentals:[], intervals:[]});
-    const groups = new Map(cars.map(id => [id,groupFor(id)]));
-    for (const b of source()) {
-      const code = reportId(b);
-      if (!code) continue;
-      if (!groups.has(code)) groups.set(code,groupFor(code));
-      const car = groups.get(code);
-      if (include(b.start)) car.rentals.push(b);
-      car.intervals.push([b.start,endOf(b)]);
-    }
+    const groups = bookingGroups(include);
     const withHistory = groups.size > cars.length;
     return [...groups.values()].flatMap(({id,rentals,intervals}) => {
       const daysInPeriod = usage(start,until,starts.get(id),intervals);
@@ -1118,6 +1122,14 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
       : ["Rental days", "Unused days", "Bookings"].includes(k)
         ? String(n)
         : money(n);
+  function reportsMenu() {
+    const [title,...items] = ({
+      fr:["Analyses","Évolution mensuelle","Comparer deux périodes","Par modèle"],
+      ar:["التحليلات","التطور الشهري","مقارنة فترتين","حسب الطراز"]
+    })[document.documentElement.lang] || ["Reports","Monthly history","Compare periods","By model"];
+    return '<details class="setup"><summary>'+title+'</summary><div style="display:grid;gap:6px;padding-top:8px">'+
+      items.map((label,i)=>buttons("vehicleReport",label,String(i))).join("")+'</div></details>';
+  }
   function compare() {
     if (!window.requireHistory("bookingHistory") || !loaded.has("vehicles") || !loaded.has("bookings")) return waiting();
     const list = stats().sort((a,b) => (b.values[metric] ?? -1) - (a.values[metric] ?? -1));
@@ -1185,6 +1197,7 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
             "notice",
           )
         : "") +
+      reportsMenu() +
       '<p class="quiet">Tap a car to see its bookings.</p><div class="irisPanel comparison">' +
       chart +
       "</div>" +
@@ -1692,6 +1705,20 @@ export function install(db, state, refresh, refreshVehicleLists, refreshClock, r
     },
     new: () => start(),
     breakdown,
+    vehicleReport: async mode => {
+      if (current !== "compare" || (window.irisAllowed && !window.irisAllowed("compare"))) return;
+      const module = await import("./vehicle-reports.mjs?v=1").catch(()=>null);
+      if (!module) return alert(({fr:"Ouvrez ce rapport une fois en ligne.",ar:"افتح التقرير مرة واحدة مع الاتصال بالإنترنت."})[document.documentElement.lang] || "Open this report once while connected.");
+      const {showReport} = module;
+      if (current !== "compare" || $("irisDialog").open) return;
+      const groups = bookingGroups();
+      const fleet = [...groups.values()].filter(c=>groups.size===cars.length||plate(c.id)||c.rentals.length).map(({id,rentals,intervals}) => ({
+        name:reportName(id), model:carLabel(id), since:starts.get(id), retired:removed.has(id), historical:id.startsWith('history-'),
+        intervals, trips:rentals.map(b=>({date:b.start.slice(0,10), revenue:total(b),
+          cash:b.restPaid?total(b):Number(b.amountReceived||0), due:due(b), days:days(b)}))
+      }));
+      showReport({mode:+mode,fleet,period,today:today(),money,esc,detail,usage});
+    },
     editProfile,
     deleteVehicle,
     allTime: () => {

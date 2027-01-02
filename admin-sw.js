@@ -1,9 +1,9 @@
 // Public shell and its static dependencies only. Records live in IndexedDB.
-const viewer='/admin.html',cacheName='iris-shell-7';
+const viewer='/admin.html',cacheName='iris-shell-8';
 const files=[
  '/comparison.mjs?v=2',
  '/pricing.js?v=fleet3','/admin-base.css?v=1','/admin-tools.css?v=6','/access.css?v=3',
- '/offline-admin.mjs?v=5','/admin-tools.js?v=staff13','/money.mjs?v=1','/dell.mjs?v=roles6',
+ '/offline-admin.mjs?v=5','/admin-tools.js?v=staff14','/money.mjs?v=1','/dell.mjs?v=roles6',
  '/task-completion.mjs?v=4','/access.mjs?v=14','/languages.mjs?v=12',
  '/staff-login.mjs?v=4','/offline-store.mjs?v=3'
 ];
@@ -49,6 +49,18 @@ async function offlinePage(){
 }
 self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url);
+  // Only cache the optional reports module after the first use.
+  if(request.method==='GET' && url.origin===self.location.origin && url.pathname+url.search==='/vehicle-reports.mjs?v=1'){
+    event.respondWith((async()=>{
+      const cache=await caches.open(cacheName);
+      const hit=await cache.match(request.url);
+      if(hit)return hit;
+      const res=await fetch(request);
+      if(res.ok && /javascript/i.test(res.headers.get('Content-Type')||''))await cache.put(request,res.clone()).catch(()=>{});
+      return res;
+    })());
+    return;
+  }
   const local=url.origin===self.location.origin&&files.includes(url.pathname+url.search);
   const style=styles.includes(url.href)||request.destination==='font'&&
     ['https://fonts.gstatic.com','https://cdnjs.cloudflare.com'].includes(url.origin);
@@ -79,7 +91,7 @@ self.addEventListener('fetch',event=>{
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const page=await fetch(viewer,{cache:'no-store'});
   if(!page.ok)throw Error('Offline viewer unavailable');
-  if(!(await page.clone().text()).includes('admin-tools.js?v=staff13'))throw Error('Admin update pending');
+  if(!(await page.clone().text()).includes('admin-tools.js?v=staff14'))throw Error('Admin update pending');
   const cache=await caches.open(cacheName);
   await Promise.all(files.map(async path=>{
     const res=await fetch(path,{cache:'no-store'});
