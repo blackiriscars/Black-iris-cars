@@ -235,7 +235,8 @@ export function languages(id){
  select.value='fr';
  try{
   const saved=localStorage.getItem(key);
-  if(['fr','en','ar'].includes(saved))select.value=saved;
+  // English is temporary on employee devices, including those with an old saved preference.
+  if(saved==='ar')select.value='ar';
  }catch{}
  const originals=new WeakMap();
  function update(node,attr){
@@ -262,12 +263,12 @@ export function languages(id){
   for(const child of node.childNodes)render(child);
  }
  function apply(){
-  const lang=select.value||'en';
+  const lang=select.value||'fr';
   document.documentElement.lang=lang;
   for(const el of document.querySelectorAll('main,#sidebar nav,#irisDialog'))el.dir=lang==='ar'?'rtl':'ltr';
   render(document.body);
  }
- select.onchange=()=>{try{localStorage.setItem(key,select.value)}catch{}apply()};
+ select.onchange=()=>{try{localStorage.setItem(key,select.value==='en'?'fr':select.value)}catch{}apply()};
  apply();
  new MutationObserver(records=>{
   for(const r of records){

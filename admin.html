@@ -982,7 +982,7 @@
     <script type="module">
         const offline=window.irisOffline;
         const [sessionModule,loginModule]=await Promise.all(offline
-            ? [import('./offline-admin.mjs?v=4'),{}]
+            ? [import('./offline-admin.mjs?v=5'),{}]
             : [import('./admin-start.mjs?v=6'),import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js')]).catch(error=>{savedStartup.fallback(error);throw error});
         const {auth,db,standalone,ownerUid,firebaseConfig,initialRecords}=sessionModule;
         let employee=sessionModule.employee;
@@ -1056,7 +1056,7 @@
                     return;
                 }
                 root.textContent='Loading…';
-                import('./access.mjs?v=13').then(m=>m.owner(root,section,async()=> {
+                import('./access.mjs?v=14').then(m=>m.owner(root,section,async()=> {
                     if(auth.currentUser?.uid!==ownerUid)throw Error('Sign in as the owner.');
                     return auth.currentUser.getIdToken();
                 })).catch(()=>root.textContent='Refresh Admin and try again.');
@@ -1209,7 +1209,7 @@
             savedStartup.expect(user?'owner:':'staff-');
             if(!user&&!currentUser){
                 try{
-                    const access=await import('./access.mjs?v=13');
+                    const access=await import('./access.mjs?v=14');
                     const session=await savedStartup.load(()=>access.restoreStaff());
                     if(auth.currentUser||employee)return;
                     if(session){
@@ -1292,7 +1292,7 @@
             const email=document.getElementById('email').value.trim();
             const password=document.getElementById('password').value;
             login(loginForm.querySelector('[type="submit"]'),async()=>{
-                const access=await import('./access.mjs?v=13');
+                const access=await import('./access.mjs?v=14');
                 if(!await access.isEmployee(email))return signInWithEmailAndPassword(auth,email,password);
                 await enterEmployee(await access.staff(email,password));
             });
@@ -2816,7 +2816,7 @@
                 const note=document.createElement('small');
                 note.id='bookingAuthor';
                 document.getElementById('modalContract').after(note);
-                import('./access.mjs?v=13').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
+                import('./access.mjs?v=14').then(m=>m.creator(id,auth.currentUser,note)).catch(()=>{});
             }
 
 

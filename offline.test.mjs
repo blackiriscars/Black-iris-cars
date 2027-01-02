@@ -45,7 +45,7 @@ test('Offline navigation uses a static viewer without caching API data',async()=
  assert.match(await page('/admin.html'),/id="nav-plan"/);
  assert.equal(await page('/snapshot'),undefined);
  assert.ok(cache.has('/admin.html'));
- assert.ok(cache.has('/offline-admin.mjs?v=4'));
+ assert.ok(cache.has('/offline-admin.mjs?v=5'));
  assert.ok(!cache.has('/snapshot'));
  for(const url of cache.keys())if(url.startsWith('/'))readFileSync('.'+url.split('?')[0]);
 });

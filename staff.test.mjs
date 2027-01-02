@@ -57,8 +57,17 @@ test('Language switches preserve option values and restore English',()=>{
   assert.equal(select.value,'fr');
   assert.equal(label.data,'Chaque semaine');
   select.value='en';select.onchange();
-  languages('user');
   assert.equal(select.value,'en');
+  assert.equal(saved.get('iris-language-user'),'fr');
+  saved.set('iris-language-user','en');
+  languages('user');
+  assert.equal(select.value,'fr');
+  assert.equal(label.data,'Chaque semaine');
+  assert.equal(document.documentElement.lang,'fr');
+  saved.set('iris-language-user','ar');
+  label.data='Weekly';
+  languages('user');
+  assert.equal(select.value,'ar');
   label.data='Weekly';
   languages('another');
   assert.equal(select.value,'fr');
